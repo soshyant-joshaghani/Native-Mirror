@@ -1,0 +1,51 @@
+/*
+ * Rendered by ctrl into ios/.generated/mirror_config.h before every build.
+ * Edit mirror_config.h.tmpl, never the generated copy — it is overwritten and git-ignored.
+ *
+ *   native-mirror-ctrl build ios <app-or-url>
+ */
+
+#pragma once
+
+/* --- identity ------------------------------------------------------------------------ */
+
+#define MIRROR_APP_ID              "{{app_id}}"
+#define MIRROR_APP_NAME            "{{app_name_c}}"
+#define MIRROR_BUNDLE_ID           "{{bundle_id}}"
+#define MIRROR_VERSION             "{{version}}"
+
+/* --- what it mirrors ----------------------------------------------------------------- */
+
+#define MIRROR_URL                 "{{url_c}}"
+#define MIRROR_ORIGIN              "{{origin}}"
+#define MIRROR_SCHEME              "{{scheme}}"
+
+/* Hosts that stay inside the app: the site, plus the app's allow_hosts. */
+#define MIRROR_INTERNAL_HOSTS      {{internal_hosts_c}}
+
+/* Hosts always handed to Safari, even on our own domain. */
+#define MIRROR_EXTERNAL_HOSTS      {{external_hosts_c}}
+
+/* --- appearance ---------------------------------------------------------------------- */
+
+#define MIRROR_BACKGROUND_R        {{background_r}}
+#define MIRROR_BACKGROUND_G        {{background_g}}
+#define MIRROR_BACKGROUND_B        {{background_b}}
+
+/* --- behaviour ----------------------------------------------------------------------- */
+
+#define MIRROR_DEVTOOLS            {{devtools}}
+#define MIRROR_ZOOM                {{zoom}}
+#define MIRROR_FULLSCREEN          {{fullscreen}}
+#define MIRROR_PUSH                {{push}}
+
+#define MIRROR_HAS_USER_AGENT      {{has_user_agent}}
+#define MIRROR_USER_AGENT_SUFFIX   "{{user_agent_suffix}}"
+
+/* --- the offline page ---------------------------------------------------------------- */
+/*
+ * Rendered from shared/offline.html.tmpl. Its "Try again" button posts "retry" to
+ * window.webkit.messageHandlers.mirror.
+ */
+
+#define MIRROR_OFFLINE_HTML        "{{offline_html_c}}"

@@ -1,0 +1,7 @@
+/.gradle/
+/build/
+/app/build/
+/local.properties
+
+# Your Firebase project's file, only needed when the app sets "push": true.
+/app/google-services.json

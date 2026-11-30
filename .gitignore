@@ -1,0 +1,18 @@
+# Each client and __ctrl__ carry their own .gitignore; this file is only for what the
+# repo root itself produces.
+#
+# A leading slash anchors a pattern to the directory holding the .gitignore. Without one,
+# `build/` means "any directory called build, at any depth" — which once swallowed
+# __ctrl__/utils/build/, the CLI's own source. Anchor anything named after a build dir.
+
+/dist/
+.generated/
+
+__pycache__/
+*.pyc
+.ruff_cache/
+
+.idea/
+*.iml
+.DS_Store
+desktop.ini

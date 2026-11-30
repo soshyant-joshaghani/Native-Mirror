@@ -1,0 +1,62 @@
+// Rendered by ctrl into windows/.generated/mirror_config.h before every build.
+// Edit mirror_config.h.tmpl, never the generated copy — it is overwritten and git-ignored.
+//
+//   native-mirror-ctrl build windows <app-or-url>
+//
+// Every value below comes from the app's entry in __ctrl__/apps.json (or from the URL on
+// the command line). Nothing is read at runtime: this is the whole configuration.
+
+#pragma once
+
+// --- identity ----------------------------------------------------------------------------------
+
+#define MIRROR_APP_ID_W              L"{{app_id}}"
+#define MIRROR_APP_NAME_W            L"{{app_name_w}}"
+#define MIRROR_BUNDLE_ID_W           L"{{bundle_id}}"
+#define MIRROR_VERSION_W             L"{{version}}"
+
+// --- what it mirrors ---------------------------------------------------------------------------
+
+#define MIRROR_URL_W                 L"{{url_w}}"
+#define MIRROR_ORIGIN_W              L"{{origin}}"
+#define MIRROR_SCHEME_W              L"{{scheme}}"
+
+// Hosts that stay inside the app window. The first is the site itself; the rest are the
+// app's allow_hosts — payment gateways and identity providers belong here or a redirect
+// will leave the app mid-flow.
+#define MIRROR_INTERNAL_HOSTS        {{internal_hosts_c}}
+
+// Hosts always pushed out to the default browser, even on our own domain.
+#define MIRROR_EXTERNAL_HOSTS        {{external_hosts_c}}
+
+// --- appearance --------------------------------------------------------------------------------
+
+#define MIRROR_THEME_R               {{theme_r}}
+#define MIRROR_THEME_G               {{theme_g}}
+#define MIRROR_THEME_B               {{theme_b}}
+#define MIRROR_BACKGROUND_R          {{background_r}}
+#define MIRROR_BACKGROUND_G          {{background_g}}
+#define MIRROR_BACKGROUND_B          {{background_b}}
+
+#define MIRROR_WINDOW_WIDTH          {{window_width}}
+#define MIRROR_WINDOW_HEIGHT         {{window_height}}
+#define MIRROR_WINDOW_MIN_WIDTH      {{window_min_width}}
+#define MIRROR_WINDOW_MIN_HEIGHT     {{window_min_height}}
+
+// --- behaviour ---------------------------------------------------------------------------------
+
+#define MIRROR_REMEMBER_WINDOW       {{remember_window}}
+#define MIRROR_DEVTOOLS              {{devtools}}
+#define MIRROR_CONTEXT_MENU          {{context_menu}}
+#define MIRROR_ZOOM                  {{zoom}}
+#define MIRROR_NOTIFICATIONS         {{notifications}}
+
+#define MIRROR_HAS_USER_AGENT        {{has_user_agent}}
+#define MIRROR_USER_AGENT_SUFFIX_W   L"{{user_agent_suffix}}"
+
+// --- the offline page --------------------------------------------------------------------------
+//
+// Rendered from shared/offline.html.tmpl, the same page every client shows. Its
+// "Try again" button posts "retry" back through the WebView2 message channel.
+
+#define MIRROR_OFFLINE_HTML          L"{{offline_html_c}}"

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The platform's own Material theme with the bars painted the app's colour. No
+     AppCompat, no Material Components library: those are what this project exists to
+     avoid. mirror_theme, mirror_background and mirror_fullscreen are generated. -->
+<resources>
+    <style name="MirrorTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/mirror_background</item>
+        <item name="android:statusBarColor">@color/mirror_theme</item>
+        <item name="android:navigationBarColor">@color/mirror_theme</item>
+        <item name="android:colorPrimary">@color/mirror_theme</item>
+        <item name="android:colorAccent">@color/mirror_theme</item>
+        <item name="android:windowFullscreen">@bool/mirror_fullscreen</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>

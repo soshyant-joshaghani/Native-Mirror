@@ -1,0 +1,7 @@
+# Compiler leftovers. The real output goes to /dist, and the rendered config to
+# .generated/, both ignored at the root.
+*.obj
+*.ilk
+*.exp
+*.res
+*.pdb

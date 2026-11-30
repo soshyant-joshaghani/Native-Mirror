@@ -1,0 +1,70 @@
+{
+  "_comment": "The clients of native-mirror. `dir` is the client folder; `hosts` are the OSes that can build it; `formats` are what build can produce (first is the default); `status` is `ready` once someone has compiled and launched it.",
+  "platforms": [
+    {
+      "id": "windows",
+      "label": "Windows",
+      "dir": "windows",
+      "window": "Win32",
+      "webview": "WebView2 (Edge)",
+      "language": "C++17",
+      "toolchain": "MSVC cl.exe",
+      "hosts": ["windows"],
+      "formats": ["exe"],
+      "status": "ready",
+      "notes": "Needs MSVC build tools; ctrl loads vcvars itself and fetches the WebView2 SDK into __ctrl__/.cache. Links WebView2LoaderStatic, so the .exe stands alone."
+    },
+    {
+      "id": "android",
+      "label": "Android",
+      "dir": "android",
+      "window": "Activity",
+      "webview": "android.webkit.WebView",
+      "language": "Java 17",
+      "toolchain": "Gradle + AGP",
+      "hosts": ["windows", "macos", "linux"],
+      "formats": ["apk", "aab"],
+      "status": "ready",
+      "notes": "Needs JDK 17+ and the Android SDK (platform 35). No NDK: there is no native code. No AndroidX unless the app turns push on."
+    },
+    {
+      "id": "linux",
+      "label": "Linux",
+      "dir": "linux",
+      "window": "GTK3",
+      "webview": "WebKitGTK (webkit2gtk-4.1, 4.0 fallback)",
+      "language": "C11",
+      "toolchain": "gcc + pkg-config",
+      "hosts": ["linux"],
+      "formats": ["bin"],
+      "status": "untested",
+      "notes": "Needs libgtk-3-dev and libwebkit2gtk-4.1-dev. Written but never compiled: no Linux host in this project's loop."
+    },
+    {
+      "id": "macos",
+      "label": "macOS",
+      "dir": "macos",
+      "window": "NSWindow",
+      "webview": "WKWebView",
+      "language": "Objective-C",
+      "toolchain": "clang",
+      "hosts": ["macos"],
+      "formats": ["app", "dmg"],
+      "status": "untested",
+      "notes": "Needs Xcode command line tools. Built straight into a .app with clang, no Xcode project. Written but never compiled."
+    },
+    {
+      "id": "ios",
+      "label": "iOS",
+      "dir": "ios",
+      "window": "UIViewController",
+      "webview": "WKWebView",
+      "language": "Objective-C",
+      "toolchain": "xcodebuild",
+      "hosts": ["macos"],
+      "formats": ["app", "ipa"],
+      "status": "untested",
+      "notes": "Needs Xcode. ctrl generates a minimal .xcodeproj because xcodebuild requires one. Written but never compiled."
+    }
+  ]
+}

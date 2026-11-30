@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rendered by ctrl into android/app/.generated/AndroidManifest.xml before every build.
+     Edit this template; the generated copy is overwritten and git-ignored.
+
+     The permissions are the ones the documented features need. A web viewer cannot know
+     in advance whether the site will ask for the camera, so they are declared and the
+     matching hardware is marked optional — the user is still prompted at the moment the
+     page asks, and nothing is granted up front. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Android 13+: the user must allow notifications before any can be posted. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+    <!-- Package visibility (Android 11+): without this the app cannot see that a browser
+         or a dialler exists, so handing a link to the system would silently fail. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="mailto" />
+        </intent>
+    </queries>
+
+    <application
+        android:label="@string/mirror_app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@style/MirrorTheme"
+        android:allowBackup="true"
+        android:supportsRtl="true"
+        android:hardwareAccelerated="true"
+        android:usesCleartextTraffic="{{cleartext}}">
+
+        <activity
+            android:name="app.nativemirror.shell.MirrorActivity"
+            android:exported="true"
+            android:label="@string/mirror_app_name"
+            android:launchMode="singleTask"
+            android:screenOrientation="{{orientation}}"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|density|layoutDirection|navigation|fontScale|locale">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- The app's own scheme, e.g. {{scheme}}://cart -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="{{scheme}}" />
+            </intent-filter>
+
+            <!-- App Links. android:autoVerify makes Android fetch
+                 https://<host>/.well-known/assetlinks.json and check it against the
+                 signing certificate; until that file is there, these links keep opening
+                 in the browser. `build android` prints the JSON to publish. -->
+{{deep_link_filters}}
+        </activity>
+{{push_manifest}}
+    </application>
+</manifest>

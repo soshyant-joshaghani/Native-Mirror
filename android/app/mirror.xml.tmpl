@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rendered by ctrl into android/app/.generated/res/values/mirror.xml.
+     The whole app configuration, as platform resources, so the Java never needs
+     generating. The offline page is a generated asset rather than a string here, since
+     HTML in a string resource has to be escaped twice over. -->
+<resources>
+    <string name="mirror_app_name">{{app_name_xml}}</string>
+    <string name="mirror_url">{{url_xml}}</string>
+    <string name="mirror_origin">{{origin}}</string>
+    <string name="mirror_host">{{host}}</string>
+    <string name="mirror_scheme">{{scheme}}</string>
+    <string name="mirror_user_agent_suffix">{{user_agent_suffix_xml}}</string>
+
+    <!-- Hosts that stay inside the app. The first is the site; the rest are allow_hosts. -->
+    <string-array name="mirror_internal_hosts">
+{{internal_hosts_xml}}
+    </string-array>
+
+    <!-- Hosts always handed to the browser, even on our own domain. -->
+    <string-array name="mirror_external_hosts">
+{{external_hosts_xml}}
+    </string-array>
+
+    <color name="mirror_theme">{{theme_color}}</color>
+    <color name="mirror_background">{{background_color}}</color>
+
+    <bool name="mirror_zoom">{{zoom}}</bool>
+    <bool name="mirror_fullscreen">{{fullscreen}}</bool>
+    <bool name="mirror_devtools">{{devtools}}</bool>
+    <bool name="mirror_push">{{push}}</bool>
+</resources>

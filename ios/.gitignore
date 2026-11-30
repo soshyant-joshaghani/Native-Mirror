@@ -1,0 +1,5 @@
+*.dSYM/
+DerivedData/
+
+# Provisioning profiles are signing material: never commit them.
+/profiles/

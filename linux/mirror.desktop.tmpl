@@ -1,0 +1,16 @@
+[Desktop Entry]
+# Rendered by ctrl into linux/.generated/{{app_id}}.desktop.
+# Install by copying it to ~/.local/share/applications/ with the icons next to it; see
+# the install hint that `build linux` prints.
+Type=Application
+Version=1.0
+Name={{app_name}}
+Comment=native-mirror of {{url}}
+Exec={{app_id}} %u
+Icon={{app_id}}
+Terminal=false
+Categories=Network;
+# Lets the desktop route {{scheme}}:// links to this app.
+MimeType=x-scheme-handler/{{scheme}};
+StartupNotify=true
+StartupWMClass={{bundle_id}}

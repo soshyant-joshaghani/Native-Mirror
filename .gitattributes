@@ -1,0 +1,18 @@
+# Text is stored LF in the repository and in the tarballs GitHub serves, whatever a
+# checkout looks like locally. `update` compares content with line endings normalised,
+# so a CRLF working tree never shows up as "every file changed".
+* text=auto eol=lf
+
+# Windows batch stays CRLF: cmd.exe can mis-handle labels and `goto` in an LF-only .bat.
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary, never line-ending converted.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.icns binary
+*.jar binary
+*.keystore binary
+*.jks binary

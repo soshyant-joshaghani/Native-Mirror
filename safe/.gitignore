@@ -1,0 +1,4 @@
+# Signing material lives here and never leaves this machine.
+*
+!.gitignore
+!README.md

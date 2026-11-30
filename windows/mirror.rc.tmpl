@@ -1,0 +1,37 @@
+// Rendered by ctrl into windows/.generated/mirror.rc: the app icon, the version block the
+// Explorer properties page reads, and the manifest. Edit the template, not the copy.
+
+#include <windows.h>
+
+MIRRORICON ICON "{{icon_rc_path}}"
+
+1 RT_MANIFEST "{{manifest_rc_path}}"
+
+VS_VERSION_INFO VERSIONINFO
+  FILEVERSION    {{version_commas}}
+  PRODUCTVERSION {{version_commas}}
+  FILEFLAGSMASK  VS_FFI_FILEFLAGSMASK
+  FILEFLAGS      {{file_flags}}
+  FILEOS         VOS__WINDOWS32
+  FILETYPE       VFT_APP
+  FILESUBTYPE    VFT2_UNKNOWN
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName",      "{{app_name}}\0"
+      VALUE "FileDescription",  "{{app_name}}\0"
+      VALUE "FileVersion",      "{{version}}\0"
+      VALUE "InternalName",     "{{app_id}}\0"
+      VALUE "OriginalFilename", "{{product}}.exe\0"
+      VALUE "ProductName",      "{{app_name}}\0"
+      VALUE "ProductVersion",   "{{version}}\0"
+      VALUE "Comments",         "native-mirror of {{url}}\0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

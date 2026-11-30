@@ -1,0 +1,18 @@
+# The CLI's own working files.
+/.venv/
+/.cache/
+/.run/
+
+# Signing passwords and the certificate's fields. .env.example is the tracked one;
+# this copy is filled in per machine and never committed.
+/.env
+
+# Copies `update` keeps of any kit file it replaced. Transient, and they would pile
+# up in the project repo that holds this mirror.
+/.update-backup/
+
+# static/ has its own .gitignore: it keeps app.json and icon.png and drops everything
+# else, which covers the icons `setup` generates there.
+
+__pycache__/
+*.pyc

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Rendered by ctrl into the .app bundle. The usage strings are what iOS shows when the
+     page asks for the camera, the microphone or the user's location: without them the
+     request is denied outright, with no prompt and no explanation. -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>{{app_name_xml}}</string>
+    <key>CFBundleDisplayName</key>
+    <string>{{app_name_xml}}</string>
+    <key>CFBundleExecutable</key>
+    <string>{{product}}</string>
+    <key>CFBundleIdentifier</key>
+    <string>{{bundle_id}}</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>{{version}}</string>
+    <key>CFBundleVersion</key>
+    <string>{{version_code}}</string>
+    <key>MinimumOSVersion</key>
+    <string>14.0</string>
+    <key>LSRequiresIPhoneOS</key>
+    <true/>
+    <key>UILaunchScreen</key>
+    <dict>
+        <key>UIColorName</key>
+        <string>LaunchBackground</string>
+    </dict>
+    <key>UISupportedInterfaceOrientations</key>
+    <array>
+{{orientations_plist}}
+    </array>
+    <key>UIRequiredDeviceCapabilities</key>
+    <array>
+        <string>arm64</string>
+    </array>
+    <key>UIViewControllerBasedStatusBarAppearance</key>
+    <true/>
+    <key>UIStatusBarHidden</key>
+    <{{fullscreen_plist}}/>
+
+    <key>NSCameraUsageDescription</key>
+    <string>{{app_name_xml}} needs the camera when the site asks to use it.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>{{app_name_xml}} needs the microphone when the site asks to use it.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>{{app_name_xml}} needs your location when the site asks for it.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>{{app_name_xml}} needs your photos when you choose one to upload.</string>
+
+    <!-- The app's own URL scheme, e.g. {{scheme}}://cart -->
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>{{bundle_id}}</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>{{scheme}}</string>
+            </array>
+        </dict>
+    </array>
+</dict>
+</plist>

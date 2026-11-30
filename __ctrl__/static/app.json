@@ -1,0 +1,31 @@
+{
+  "id": "example",
+  "name": "Example",
+  "url": "https://example.com",
+  "bundle_id": "com.example.mirror",
+  "version": "0.1.0",
+  "version_code": 1,
+  "theme_color": "#101014",
+  "background_color": "#101014",
+  "scheme": "example",
+  "user_agent_suffix": "ExampleMirror/0.1.0",
+  "deep_link_hosts": [
+    "example.com",
+    "www.example.com"
+  ],
+  "allow_hosts": [],
+  "external_hosts": [],
+  "push": false,
+  "orientation": "any",
+  "fullscreen": false,
+  "zoom": false,
+  "context_menu": false,
+  "devtools": false,
+  "window": {
+    "width": 1280,
+    "height": 860,
+    "min_width": 420,
+    "min_height": 520,
+    "remember": true
+  }
+}
