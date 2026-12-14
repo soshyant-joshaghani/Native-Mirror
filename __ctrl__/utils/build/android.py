@@ -19,12 +19,13 @@ from lib.render import render_file, xml_text
 from lib.shell import CTRL_NAME, die, echo, run, warn
 from lib.toolchain import (
     ANDROID_MIN_SDK_TO_COMPILE,
-    ANDROID_PREFERRED_SDK,
+    ANDROID_TARGET_SDK,
     adb_path,
     agp_version,
     android_build_tool,
     android_build_tools,
     android_compile_sdk,
+    android_target_sdk,
     android_devices,
     android_env,
     android_jdk,
@@ -203,6 +204,7 @@ def _properties(target: Target, compile_sdk: int, plan: signing.Plan) -> dict[st
         "versionName": app.version,
         "versionCode": str(app.version_code),
         "compileSdk": str(compile_sdk),
+        "targetSdk": str(android_target_sdk(compile_sdk)),
         "push": "true" if app.push else "false",
     }
     if not plan.is_debug:
@@ -252,13 +254,13 @@ def _prepare(target: Target, plan: signing.Plan) -> tuple[dict[str, str], int]:
         installed = ", ".join(str(level) for level in android_platforms(sdk)) or "(none)"
         raise die(
             f"no usable Android platform installed (found: {installed}).\n"
-            f'       Install one:  sdkmanager "platforms;android-{ANDROID_PREFERRED_SDK}"'
+            f'       Install one:  sdkmanager "platforms;android-{ANDROID_TARGET_SDK}"'
         )
-    if compile_sdk < ANDROID_PREFERRED_SDK:
+    if compile_sdk < ANDROID_TARGET_SDK:
         echo(
-            f"[android] building against API {compile_sdk}; API "
-            f"{ANDROID_PREFERRED_SDK} is not installed\n"
-            f'           to use it:  sdkmanager "platforms;android-{ANDROID_PREFERRED_SDK}"'
+            f"[android] building against API {compile_sdk}, so targetSdk is {compile_sdk}; Google Play asks for "
+            f"{ANDROID_TARGET_SDK}\n"
+            f'           to get it:  sdkmanager "platforms;android-{ANDROID_TARGET_SDK}"'
         )
 
     env = android_env()
@@ -344,10 +346,6 @@ def _gradle(target: Target, env: dict[str, str], task: str) -> None:
         raise die(f"the Gradle wrapper is missing: {wrapper}")
     _repositories(target, env)
     args = [str(wrapper), task, "--console=plain"]
-    if target.app.push:
-        # firebase-messaging is an AndroidX library; without push the build stays off it.
-        args.append("-Pandroid.useAndroidX=true")
-        args.append("-Pandroid.enableJetifier=false")
     run(args, cwd=target.source, env=env)
 
 
@@ -608,7 +606,7 @@ def doctor() -> list[tuple[bool, str, str]]:
                 f"will build against API {chosen}, installed: "
                 f"{', '.join(str(level) for level in levels) or '(none)'}"
                 if chosen
-                else f'sdkmanager "platforms;android-{ANDROID_PREFERRED_SDK}"',
+                else f'sdkmanager "platforms;android-{ANDROID_TARGET_SDK}"',
             )
         )
         tools = android_build_tools(sdk)

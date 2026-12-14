@@ -54,6 +54,7 @@ def build_parser() -> argparse.ArgumentParser:
             f"  {CTRL_NAME} build android https://example.com\n"
             f"  {CTRL_NAME} build android example --format aab\n"
             f"  {CTRL_NAME} build all example\n"
+            f"  {CTRL_NAME} publish myket            what one store takes, signed with its key\n"
             "\n"
             "apps (a URL needs no declaring; apps.json is for products you ship):\n"
             f"  {CTRL_NAME} app list | show <id> | add <id> <url> | remove <id> | default <id>\n"
@@ -88,7 +89,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 REPL_HINT = (
-    f"{CTRL_NAME}> (setup <url> | build <platform> | dev <platform> | status | list | "
+    f"{CTRL_NAME}> (setup <url> | build <platform> | publish <store> | dev <platform> | status | list | "
     "doctor | app | icons | keys | clean | update | clear | quit)"
 )
 

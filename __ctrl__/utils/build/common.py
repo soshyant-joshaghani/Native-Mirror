@@ -43,6 +43,8 @@ class Target:
     # --render: write every generated file, then stop before the compiler. Lets you
     # read exactly what a build would bake in, and needs no toolchain and no network.
     render_only: bool = False
+    # Set by `publish`: the store this artifact is for. It gets its own folder in dist/.
+    store: str = ""
 
     @property
     def platform_id(self) -> str:
@@ -62,7 +64,7 @@ class Target:
 
     @property
     def out(self) -> Path:
-        return dist_dir(self.app.id, self.platform_id)
+        return dist_dir(self.app.id, self.platform_id, self.store)
 
     def fresh_generated(self) -> Path:
         """A clean .generated/ — stale rendered config is worse than a slow rebuild."""

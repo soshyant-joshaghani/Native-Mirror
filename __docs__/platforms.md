@@ -72,7 +72,8 @@ A release APK measures **61 KB**: 23 entries, one 12 KB `classes.dex`, no `.so`,
 nothing named `androidx` or `kotlin` inside it.
 
 **Notes**
-- `minSdk 26`, `targetSdk 35`, `compileSdk 35`. The Java package is fixed at
+- `minSdk 26`, `targetSdk 36` (what Google Play asks of an upload), compiled against the newest installed platform up
+  to 37, with AGP 9.2.1 on Gradle 9.4.1. The Java package is fixed at
   `app.nativemirror.shell`; only `applicationId` changes per app, so the sources never
   need generating.
 - `dev` with a `localhost` URL runs `adb reverse` for that port first, so a phone can
@@ -98,9 +99,9 @@ nothing named `androidx` or `kotlin` inside it.
   artifact is usually already in `~/.gradle/caches`:
 
   ```text
-  [ok  ] Gradle plugin  AGP 8.7.3, Gradle wrapper 8.11.1
-                        already cached, so it would need no network: 8.5.0
-                        use one with  NATIVE_MIRROR_AGP_VERSION=8.5.0
+  [ok  ] Gradle plugin  AGP 9.2.1, Gradle wrapper 9.4.1
+                        already cached, so it would need no network: 9.0.0
+                        use one with  NATIVE_MIRROR_AGP_VERSION=9.0.0
   ```
 
   Only versions this wrapper's Gradle can run and this build script's DSL matches are

@@ -1,14 +1,17 @@
 """`build` and `dev`: the two verbs the whole tool exists for.
 
-    build <platform|all> [url] [options]
-    dev   <platform>     [url] [options]
+    build   <platform|all> [url] [options]
+    dev     <platform>     [url] [options]
+    publish <store>        [url] [options]
 
 The app comes from __ctrl__/static/app.json, so neither verb needs to be told what it is
 building. A URL may still be given to point one build somewhere else — a staging host,
 usually — without touching the configuration.
 
 `build` produces an artifact in dist/. `dev` does the same with the inspector on, then
-launches it — on the device, the emulator, the simulator, or this desktop.
+launches it — on the device, the emulator, the simulator, or this desktop. `publish`
+builds what one store takes (static/stores.json): its format, signed with its key, in a
+folder of its own.
 """
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ from lib.config import (
     resolve_app,
 )
 from lib.shell import CTRL_NAME, die, echo
+from lib.stores import get_store, store_ids
 from utils.build import android, ios, linux, macos, windows
 from utils.build.common import Target
 
@@ -50,12 +54,30 @@ def _add_shared(parser: argparse.ArgumentParser, *, dev: bool) -> None:
         "platform",
         help=("platform: " + ", ".join(platform_ids())) + ("" if dev else ", or all"),
     )
+    _add_url(parser)
+    parser.add_argument("--format", dest="fmt", help="artifact format (see list)")
+    _add_compile_options(parser)
+    signing = _add_overrides_and_signing(parser)
+    signing.add_argument(
+        "--key",
+        help=(
+            "Android: which signing key - sideload, play, or debug. Default: the key "
+            "SIGN_KEY names if its keystore exists, else the debug key with a warning. "
+            "See `keys`"
+        ),
+    )
+    signing.add_argument("--device", help="Android serial, or iOS simulator/device name")
+
+
+def _add_url(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "url",
         nargs="?",
         help="mirror this URL for this build only; omit to use the configured one",
     )
-    parser.add_argument("--format", dest="fmt", help="artifact format (see list)")
+
+
+def _add_compile_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--keep", action="store_true", help="do not wipe .generated first")
     parser.add_argument(
         "--render",
@@ -74,6 +96,8 @@ def _add_shared(parser: argparse.ArgumentParser, *, dev: bool) -> None:
         ),
     )
 
+
+def _add_overrides_and_signing(parser: argparse.ArgumentParser) -> argparse._ArgumentGroup:
     overrides = parser.add_argument_group("overrides for this run only")
     overrides.add_argument("--name", help="app name")
     overrides.add_argument("--version", help="version, e.g. 0.2.0")
@@ -88,14 +112,6 @@ def _add_shared(parser: argparse.ArgumentParser, *, dev: bool) -> None:
     )
 
     signing = parser.add_argument_group("signing and devices")
-    signing.add_argument(
-        "--key",
-        help=(
-            "Android: which signing key - sideload, play, or debug. Default: the key "
-            "SIGN_KEY names if its keystore exists, else the debug key with a warning. "
-            "See `keys`"
-        ),
-    )
     signing.add_argument("--keystore", help="Android: a keystore file, instead of one from safe/")
     signing.add_argument(
         "--keystore-pass",
@@ -105,7 +121,7 @@ def _add_shared(parser: argparse.ArgumentParser, *, dev: bool) -> None:
     signing.add_argument("--key-alias", dest="key_alias", help="Android: key alias, with --keystore")
     signing.add_argument("--team", help="Apple: development team id")
     signing.add_argument("--codesign", help="macOS: signing identity")
-    signing.add_argument("--device", help="Android serial, or iOS simulator/device name")
+    return signing
 
 
 def _overrides(args: argparse.Namespace) -> dict:
@@ -121,24 +137,28 @@ def _overrides(args: argparse.Namespace) -> dict:
     return out
 
 
-def _make_target(app: App, platform: dict, args: argparse.Namespace, *, dev: bool) -> Target:
-    fmt = args.fmt or platform["formats"][0]
+def _make_target(
+    app: App, platform: dict, args: argparse.Namespace, *, dev: bool,
+    fmt: str | None = None, key: str | None = None, store: str = "",
+) -> Target:
+    fmt = fmt or getattr(args, "fmt", None) or platform["formats"][0]
     return Target(
         app=app,
         platform=platform,
         dev=dev,
         fmt=fmt,
-        key=args.key,
+        key=key or getattr(args, "key", None),
         keystore=args.keystore,
         keystore_pass=args.keystore_pass,
         key_alias=args.key_alias,
         team=args.team,
         codesign=args.codesign,
-        device=args.device,
+        device=getattr(args, "device", None),
         keep=args.keep,
         maven_mirrors=tuple(getattr(args, "maven_mirror", []) or []),
         url_override=bool(args.url),
         render_only=getattr(args, "render", False),
+        store=store,
     )
 
 
@@ -187,6 +207,37 @@ def cmd_dev(args: argparse.Namespace) -> int:
     platform = _platforms_for(args, dev=True)[0]
     require_buildable(platform, "run")
     MODULES[platform["id"]].dev(_make_target(app, platform, args, dev=True))
+    return 0
+
+
+def cmd_publish(args: argparse.Namespace) -> int:
+    store_id, store = get_store(args.store)
+    wanted = [get_platform(name)["id"] for name in args.platform] or list(store["platforms"])
+    for name in wanted:
+        if name not in store["platforms"]:
+            raise die(f"{store['label']} takes no {name} build. It takes: {', '.join(store['platforms'])}")
+    app = resolve_app(args.url, _overrides(args))
+
+    platforms = []
+    for name in wanted:
+        platform = get_platform(name)
+        if args.render or buildable_here(platform):
+            platforms.append(platform)
+        elif args.platform:
+            require_buildable(platform, "build")
+        else:
+            echo(f"  {platform['label']}: not on this OS, run it on {' or '.join(platform['hosts'])}")
+    if not platforms:
+        raise die(f"nothing for {store['label']} can be built on this OS")
+
+    for platform in platforms:
+        entry = store["platforms"][platform["id"]]
+        key = None
+        if platform["id"] == "android":
+            # A store upload is never signed with the debug key by accident.
+            key = "debug" if args.debug_key else entry["key"]
+        target = _make_target(app, platform, args, dev=False, fmt=entry["format"], key=key, store=store_id)
+        MODULES[platform["id"]].build(target)
     return 0
 
 
@@ -240,6 +291,31 @@ def build_subparsers(sub: argparse._SubParsersAction) -> None:
     )
     _add_shared(parser, dev=True)
     parser.set_defaults(func=cmd_dev)
+
+    parser = sub.add_parser(
+        "publish",
+        help="build what one store takes: its format, signed with its key",
+        description="Build the store's artifacts into dist/<app>/<store>/. Stores: " + ", ".join(store_ids()),
+        epilog=(
+            f"  {CTRL_NAME} publish myket\n"
+            f"  {CTRL_NAME} publish google-play\n"
+            f"  {CTRL_NAME} publish steam --platform windows\n"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("store", help="the store to build for")
+    _add_url(parser)
+    parser.add_argument(
+        "--platform", action="append", default=[], metavar="NAME",
+        help="only this platform of the store (repeatable); default: every one this OS can build",
+    )
+    parser.add_argument(
+        "--debug-key", dest="debug_key", action="store_true",
+        help="Android: sign with the debug key, to try the package; no store accepts it",
+    )
+    _add_compile_options(parser)
+    _add_overrides_and_signing(parser)
+    parser.set_defaults(func=cmd_publish)
 
     parser = sub.add_parser("list", help="the platforms and whether this OS can build them")
     parser.set_defaults(func=cmd_list)

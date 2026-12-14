@@ -35,7 +35,7 @@ val pushEnabled = flag("push")
 
 // Which platform to compile against. ctrl picks the best one installed on the machine and
 // writes it here, so a build does not demand an SDK download that was never asked for.
-val compileLevel = setting("compileSdk", "35").toInt()
+val compileLevel = setting("compileSdk", "36").toInt()
 
 android {
     // Fixed: it names the R class and nothing else. The installed identity is applicationId.
@@ -45,20 +45,24 @@ android {
     defaultConfig {
         applicationId = setting("applicationId", "app.nativemirror.shell")
         minSdk = 26
-        targetSdk = compileLevel
+        targetSdk = setting("targetSdk", "36").toInt()
         versionCode = setting("versionCode", "1").toInt()
         versionName = setting("versionName", "0.1.0")
-        // Keeps the APK free of the density and language splits a mirror has no use for.
-        resourceConfigurations += listOf("en")
+    }
+
+    // Keeps the APK free of the language resources a mirror has no use for.
+    androidResources {
+        localeFilters += "en"
     }
 
     sourceSets.getByName("main") {
         manifest.srcFile(".generated/AndroidManifest.xml")
-        java.setSrcDirs(
-            if (pushEnabled) listOf("src/main/java", "src/push/java") else listOf("src/main/java")
-        )
-        res.setSrcDirs(listOf("src/main/res", ".generated/res"))
-        assets.setSrcDirs(listOf(".generated/assets"))
+        java.directories.clear()
+        java.directories += if (pushEnabled) listOf("src/main/java", "src/push/java") else listOf("src/main/java")
+        res.directories.clear()
+        res.directories += listOf("src/main/res", ".generated/res")
+        assets.directories.clear()
+        assets.directories += ".generated/assets"
     }
 
     // A release signing config only exists when ctrl resolved a real key (see
@@ -100,7 +104,6 @@ android {
     buildFeatures {
         buildConfig = false
         aidl = false
-        renderScript = false
         shaders = false
     }
 

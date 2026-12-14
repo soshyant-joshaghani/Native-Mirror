@@ -1,0 +1,32 @@
+{
+  "_comment": "What each store takes from a mirror, per platform: `publish <store>` builds exactly this. `format` is one of platforms.json's; `key` is the Android signing key (`keys init --family <key>`). A mirror shows the website and installs nothing, so every store can list it. Stores that want a package of their own that the kit cannot make yet (winget, Chocolatey, Flathub, Snap, Homebrew) are not listed.",
+  "stores": {
+    "myket": { "label": "Myket", "platforms": { "android": { "format": "apk", "key": "sideload" } } },
+    "caffebazaar": { "label": "Cafe Bazaar", "platforms": { "android": { "format": "apk", "key": "sideload" } } },
+    "google-play": { "label": "Google Play", "platforms": { "android": { "format": "aab", "key": "play" } } },
+    "apple-store": {
+      "label": "App Store",
+      "platforms": { "ios": { "format": "ipa" }, "macos": { "format": "app" } }
+    },
+    "microsoft-store": { "label": "Microsoft Store", "platforms": { "windows": { "format": "msix" } } },
+    "steam": {
+      "label": "Steam",
+      "platforms": { "windows": { "format": "exe" }, "linux": { "format": "bin" }, "macos": { "format": "app" } }
+    },
+    "itch": {
+      "label": "itch.io",
+      "platforms": {
+        "windows": { "format": "exe" },
+        "linux": { "format": "bin" },
+        "macos": { "format": "dmg" },
+        "android": { "format": "apk", "key": "play" }
+      }
+    },
+    "samsung-galaxy": { "label": "Samsung Galaxy Store", "platforms": { "android": { "format": "apk", "key": "play" } } },
+    "huawei-appgallery": { "label": "Huawei AppGallery", "platforms": { "android": { "format": "apk", "key": "play" } } },
+    "amazon-appstore": { "label": "Amazon Appstore", "platforms": { "android": { "format": "apk", "key": "play" } } },
+    "xiaomi-getapps": { "label": "Xiaomi GetApps", "platforms": { "android": { "format": "apk", "key": "play" } } },
+    "aptoide": { "label": "Aptoide", "platforms": { "android": { "format": "apk", "key": "play" } } },
+    "uptodown": { "label": "Uptodown", "platforms": { "android": { "format": "apk", "key": "play" } } }
+  }
+}

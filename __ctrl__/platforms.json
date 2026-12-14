@@ -10,7 +10,7 @@
       "language": "C++17",
       "toolchain": "MSVC cl.exe",
       "hosts": ["windows"],
-      "formats": ["exe"],
+      "formats": ["exe", "msix"],
       "status": "ready",
       "notes": "Needs MSVC build tools; ctrl loads vcvars itself and fetches the WebView2 SDK into __ctrl__/.cache. Links WebView2LoaderStatic, so the .exe stands alone."
     },
@@ -25,7 +25,7 @@
       "hosts": ["windows", "macos", "linux"],
       "formats": ["apk", "aab"],
       "status": "ready",
-      "notes": "Needs JDK 17+ and the Android SDK (platform 35). No NDK: there is no native code. No AndroidX unless the app turns push on."
+      "notes": "Needs JDK 17+ and the Android SDK (platform 36 or 37). No NDK: there is no native code. No AndroidX unless the app turns push on."
     },
     {
       "id": "linux",

@@ -40,7 +40,7 @@ pluginManagement {
         eachPlugin {
             if (requested.id.id.startsWith("com.android")) {
                 // Keep the default in step with AGP_PINNED in __ctrl__/lib/toolchain.py.
-                val version = System.getenv("NATIVE_MIRROR_AGP_VERSION") ?: "8.7.3"
+                val version = System.getenv("NATIVE_MIRROR_AGP_VERSION") ?: "9.2.1"
                 useModule("com.android.tools.build:gradle:$version")
             }
         }

@@ -172,6 +172,19 @@ def webview2_sdk(*, version: str | None = None, quiet: bool = False) -> Path:
     return target
 
 
+def windows_sdk_tool(name: str) -> Path | None:
+    """A tool out of the newest installed Windows SDK that has it (x64)."""
+    root = Path(os.environ.get("ProgramFiles(x86)") or r"C:\Program Files (x86)") / "Windows Kits" / "10" / "bin"
+    if not root.is_dir():
+        return None
+    versions = [item for item in root.iterdir() if item.name.startswith("10.")]
+    for version in sorted(versions, key=lambda item: _version_key(item.name), reverse=True):
+        candidate = version / "x64" / name
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 def webview2_paths(arch: str = "x64") -> tuple[Path, Path]:
     """(include dir, static loader .lib) for the compiler."""
     sdk = webview2_sdk()
@@ -284,25 +297,24 @@ def android_platforms(sdk: Path) -> list[int]:
     return sorted(set(out))
 
 
-# The newest API level AGP 8.7 compiles against without complaining.
-ANDROID_PREFERRED_SDK = 35
+# What a build declares it was written for. Google Play takes no new upload that targets less.
+ANDROID_TARGET_SDK = 36
+# The newest API level the pinned AGP compiles against without complaining.
+ANDROID_MAX_COMPILE_SDK = 37
 ANDROID_MIN_SDK_TO_COMPILE = 34
 
 
 def android_compile_sdk(sdk: Path) -> int | None:
-    """Which installed platform to build against.
-
-    Prefers the version the client is written for, then the newest installed one that is
-    not newer than it — a platform newer than the Gradle plugin understands makes AGP
-    refuse the build, so it is not a safe fallback.
+    """Which installed platform to build against: the newest one the pinned Gradle plugin understands. A platform newer
+    than that makes AGP refuse the build, so it is not a safe fallback.
     """
-    installed = android_platforms(sdk)
-    if not installed:
-        return None
-    if ANDROID_PREFERRED_SDK in installed:
-        return ANDROID_PREFERRED_SDK
-    usable = [level for level in installed if level <= ANDROID_PREFERRED_SDK]
+    usable = [level for level in android_platforms(sdk) if level <= ANDROID_MAX_COMPILE_SDK]
     return max(usable) if usable else None
+
+
+def android_target_sdk(compile_sdk: int) -> int:
+    """`targetSdk` for a build against `compile_sdk`: the one stores ask for, or the platform's own when it is older."""
+    return min(ANDROID_TARGET_SDK, compile_sdk)
 
 
 def android_build_tools(sdk: Path) -> list[str]:
@@ -354,7 +366,7 @@ def android_env() -> dict[str, str]:
         )
     version = java_version(jdk)
     if version is not None and version < 17:
-        raise die(f"{jdk} is Java {version}; AGP 8 needs Java 17 or newer.")
+        raise die(f"{jdk} is Java {version}; AGP 9 needs Java 17 or newer.")
 
     env = dict(os.environ)
     env["ANDROID_HOME"] = str(sdk)
@@ -369,8 +381,8 @@ def android_env() -> dict[str, str]:
 # dl.google.com. Suggested, never used unless asked for: see --maven-mirror.
 GOOGLE_MAVEN_PROBE = (
     "https://dl.google.com/dl/android/maven2/com/android/application/"
-    "com.android.application.gradle.plugin/8.7.3/"
-    "com.android.application.gradle.plugin-8.7.3.pom"
+    "com.android.application.gradle.plugin/9.2.1/"
+    "com.android.application.gradle.plugin-9.2.1.pom"
 )
 GOOGLE_MAVEN_MIRRORS = (
     "https://maven.myket.ir",
@@ -398,7 +410,7 @@ def google_maven_reachable(timeout: float = 8.0) -> bool | None:
 
 
 # The Android Gradle plugin version settings.gradle.kts falls back to. Keep the two in step.
-AGP_PINNED = "8.7.3"
+AGP_PINNED = "9.2.1"
 GRADLE_MODULE_CACHE = Path.home() / ".gradle" / "caches" / "modules-2" / "files-2.1"
 
 
@@ -438,19 +450,17 @@ def gradle_wrapper_version(android_dir: Path) -> str | None:
     return match.group(1) if match else None
 
 
-# The client's build.gradle.kts is written for AGP 8, and 8.4 is the oldest that targets
-# API 34 the way it does. AGP 9 moved the DSL; AGP 7 predates half of what it uses.
-AGP_SUPPORTED_MAJOR = 8
-AGP_MIN_MINOR = 4
+# The client's build.gradle.kts is written for AGP 9, whose DSL differs from AGP 8's.
+AGP_SUPPORTED_MAJOR = 9
+AGP_MIN_MINOR = 0
 
 
 def offline_agp_candidates(gradle_version: str | None) -> list[str]:
     """Cached AGP versions this project could actually build with, oldest first.
 
-    Two filters. The DSL: only AGP 8.4+ matches what app/build.gradle.kts is written for.
-    And Gradle: an AGP needs a Gradle at least as new as itself, so with the 8.11 wrapper
-    a cached AGP 8.13 would be refused — suggesting it would just trade one confusing
-    failure for another.
+    Two filters. The DSL: only the pinned AGP's major version matches what app/build.gradle.kts is written for. And
+    Gradle: an AGP needs a Gradle at least as new as itself, so a cached AGP newer than the wrapper would be refused —
+    suggesting it would just trade one confusing failure for another.
     """
     out: list[str] = []
     gradle = _version_key(gradle_version) if gradle_version else None

@@ -147,6 +147,13 @@ def android_icons(source: Path, res_dir: Path, *, background: str) -> None:
         )
 
 
+def msix_logos(source: Path, assets: Path) -> None:
+    """The three pictures a Store package must carry, by the names AppxManifest.xml uses."""
+    image = load_source(source)
+    for name, size in (("StoreLogo", 50), ("Square44x44Logo", 44), ("Square150x150Logo", 150)):
+        _write(_scaled(image, size), assets / f"{name}.png")
+
+
 def _round(image: Image.Image) -> Image.Image:
     mask = Image.new("L", image.size, 0)
     ImageDraw.Draw(mask).ellipse((0, 0, image.width - 1, image.height - 1), fill=255)

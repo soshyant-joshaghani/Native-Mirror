@@ -123,4 +123,5 @@ AndroidX and no Kotlin** unless you turn push on — the release APK is 61 KB wi
 | [app.md](./__docs__/app.md) | `static/app.json`: every field, and the icon |
 | [platforms.md](./__docs__/platforms.md) | Per-platform toolchain, prerequisites, limits |
 | [signing.md](./__docs__/signing.md) | The signing keys, `__ctrl__/.env`, what a build signs with |
+| [publish.md](./__docs__/publish.md) | `publish <store>`: what each store takes, and the Microsoft Store package |
 | [features.md](./__docs__/features.md) | What the shell does, per platform, and what needs your own config |

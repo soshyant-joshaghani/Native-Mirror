@@ -34,5 +34,7 @@ def icons_dir(platform_id: str) -> Path:
     return STATIC_ICONS / platform_id
 
 
-def dist_dir(app_id: str, platform_id: str) -> Path:
-    return DIST / app_id / platform_id
+def dist_dir(app_id: str, platform_id: str, store: str = "") -> Path:
+    """dist/<app>/<platform>, or dist/<app>/<store>/<platform> for a `publish`."""
+    base = DIST / app_id / store if store else DIST / app_id
+    return base / platform_id

@@ -11,10 +11,11 @@ import subprocess
 from pathlib import Path
 
 from lib import icons
+from lib.env import env_value
 from lib.paths import CACHE
-from lib.render import c_string, render_file
+from lib.render import c_string, render_file, xml_text
 from lib.shell import die, echo, run
-from lib.toolchain import msvc_env, webview2_paths, webview2_runtime_version
+from lib.toolchain import msvc_env, webview2_paths, webview2_runtime_version, windows_sdk_tool
 from utils.build.common import Target, base_values, devtools_on, rendered, report
 
 
@@ -73,9 +74,65 @@ def _compile_resources(target: Target, env: dict[str, str], generated: Path) -> 
     return res_file
 
 
+# What Partner Center calls the package's identity, and the env keys that carry it.
+MSIX_IDENTITY = {
+    "identity_name": "MSIX_IDENTITY_NAME",
+    "publisher": "MSIX_PUBLISHER",
+    "publisher_name": "MSIX_PUBLISHER_NAME",
+}
+
+
+def _msix_identity() -> dict[str, str]:
+    values = {field: env_value(key) or "" for field, key in MSIX_IDENTITY.items()}
+    missing = [MSIX_IDENTITY[field] for field, value in values.items() if not value]
+    if missing:
+        raise die(
+            f"a Store package needs its identity: set {', '.join(missing)} in __ctrl__/.env.\n"
+            "       Partner Center shows the three under the app's Product identity."
+        )
+    return values
+
+
+def _msix_version(version: str) -> str:
+    """The Store wants four numbers and keeps the last one for itself."""
+    parts = [part for part in version.replace("-", ".").split(".") if part.isdigit()]
+    return ".".join((parts + ["0", "0", "0"])[:3]) + ".0"
+
+
+def _package_msix(target: Target, exe: Path, generated: Path, identity: dict[str, str]) -> Path:
+    app = target.app
+    folder = generated / "msix"
+    folder.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(exe, folder / exe.name)
+    icons.msix_logos(app.icon, folder / "Assets")
+    values = {
+        **identity,
+        "app_name": app.name,
+        "executable": exe.name,
+        "scheme": app.scheme,
+        "tile_color": app.icon_background,
+        "msix_version": _msix_version(app.version),
+    }
+    render_file(
+        target.source / "AppxManifest.xml.tmpl",
+        folder / "AppxManifest.xml",
+        {key: xml_text(value) for key, value in values.items()},
+    )
+    package = target.out / f"{app.product}.msix"
+    makeappx = windows_sdk_tool("makeappx.exe")
+    if makeappx is None:
+        raise die("makeappx.exe not found: install the Windows SDK (Visual Studio Installer, Windows 11 SDK)")
+    run([str(makeappx), "pack", "/o", "/d", str(folder), "/p", str(package)], cwd=target.source)
+    if not package.is_file():
+        raise die("makeappx reported success but produced no .msix")
+    return package
+
+
 def build(target: Target) -> Path:
     target.check_format()
     target.banner()
+    # Before anything is compiled: a package without its identity cannot be made.
+    identity = _msix_identity() if target.fmt == "msix" and not target.render_only else {}
 
     # --render touches no toolchain and no network, so the SDK lookups wait until after it.
     runtime = None if target.render_only else webview2_runtime_version()
@@ -172,6 +229,10 @@ def build(target: Target) -> Path:
         raise die("the compiler reported success but produced no .exe")
     for stray in out.glob("*.exp"):
         stray.unlink(missing_ok=True)
+    if target.fmt == "msix":
+        package = _package_msix(target, exe, generated, identity)
+        report(target, package)
+        return package
     report(target, exe)
     return exe
 
