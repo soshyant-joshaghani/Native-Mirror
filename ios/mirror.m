@@ -23,6 +23,20 @@
 
 static NSString *const kScriptHandler = @"mirror";
 
+static UIColor *MirrorColor(unsigned rgb) {
+    return [UIColor colorWithRed:((rgb >> 16) & 0xFF) / 255.0
+                           green:((rgb >> 8) & 0xFF) / 255.0
+                            blue:(rgb & 0xFF) / 255.0
+                           alpha:1.0];
+}
+
+/* `light` or `dark`, following the system's appearance as it changes. */
+static UIColor *MirrorDynamic(unsigned light, unsigned dark) {
+    return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+        return MirrorColor(traits.userInterfaceStyle == UIUserInterfaceStyleDark ? dark : light);
+    }];
+}
+
 /* ---------------------------------------------------------------------------------------
  * Host matching: the same rule as every other client.
  * ------------------------------------------------------------------------------------ */
@@ -99,10 +113,8 @@ static void OpenOutside(NSURL *url) {
 - (void)viewDidLoad {
     [super viewDidLoad];
 
-    self.view.backgroundColor = [UIColor colorWithRed:(MIRROR_BACKGROUND_R / 255.0)
-                                                green:(MIRROR_BACKGROUND_G / 255.0)
-                                                 blue:(MIRROR_BACKGROUND_B / 255.0)
-                                                alpha:1.0];
+    /* What shows behind the status bar and wherever the page paints nothing. */
+    self.view.backgroundColor = MirrorDynamic(MIRROR_LIGHT_SURFACE, MIRROR_DARK_SURFACE);
 
     WKWebViewConfiguration *configuration = [[WKWebViewConfiguration alloc] init];
     configuration.websiteDataStore = [WKWebsiteDataStore defaultDataStore];
@@ -133,7 +145,7 @@ static void OpenOutside(NSURL *url) {
         UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self.web.scrollView.contentInsetAdjustmentBehavior =
         UIScrollViewContentInsetAdjustmentAlways;
-    self.web.backgroundColor = self.view.backgroundColor;
+    self.web.backgroundColor = MirrorDynamic(MIRROR_LIGHT_BACKGROUND, MIRROR_DARK_BACKGROUND);
     self.web.opaque = NO;
 #if MIRROR_DEVTOOLS
     if (@available(iOS 16.4, *)) {
@@ -149,10 +161,18 @@ static void OpenOutside(NSURL *url) {
 }
 
 - (UIStatusBarStyle)preferredStatusBarStyle {
-    /* A dark theme colour needs light text over it, and the other way round. */
-    const double luminance = (0.299 * MIRROR_BACKGROUND_R + 0.587 * MIRROR_BACKGROUND_G +
-                              0.114 * MIRROR_BACKGROUND_B) / 255.0;
-    return luminance < 0.5 ? UIStatusBarStyleLightContent : UIStatusBarStyleDarkContent;
+    /* A dark surface needs light text over it, and the other way round. */
+    const unsigned rgb = self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark
+                             ? MIRROR_DARK_SURFACE
+                             : MIRROR_LIGHT_SURFACE;
+    const double luminance = (0.299 * ((rgb >> 16) & 0xFF) + 0.587 * ((rgb >> 8) & 0xFF) +
+                              0.114 * (rgb & 0xFF)) / 255.0;
+    return luminance < 0.6 ? UIStatusBarStyleLightContent : UIStatusBarStyleDarkContent;
+}
+
+- (void)traitCollectionDidChange:(UITraitCollection *)previous {
+    [super traitCollectionDidChange:previous];
+    [self setNeedsStatusBarAppearanceUpdate];
 }
 
 - (BOOL)prefersStatusBarHidden {

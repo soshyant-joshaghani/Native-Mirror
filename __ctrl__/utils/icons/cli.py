@@ -25,7 +25,7 @@ def cmd_build(args: argparse.Namespace) -> int:
         icons.ensure(
             platform_id,
             app.icon,
-            background=app.theme_color,
+            background=app.icon_background,
             app_id=app.id,
             force=args.force,
             quiet=False,

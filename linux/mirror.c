@@ -300,6 +300,109 @@ static void configure(WebKitWebView *view) {
 #endif
 }
 
+/* ---------------------------------------------------------------------------------------
+ * Light and dark
+ * ------------------------------------------------------------------------------------ */
+
+static GDBusProxy *g_portal = NULL;
+
+/* org.freedesktop.appearance color-scheme: 1 prefers dark, 2 prefers light, 0 says nothing
+ * (which is also what a desktop without the portal amounts to). */
+static guint portal_color_scheme(void) {
+    if (g_portal == NULL) {
+        return 0;
+    }
+    GVariant *reply = g_dbus_proxy_call_sync(
+        g_portal, "Read",
+        g_variant_new("(ss)", "org.freedesktop.appearance", "color-scheme"),
+        G_DBUS_CALL_FLAGS_NONE, 500, NULL, NULL);
+    if (reply == NULL) {
+        return 0;
+    }
+    GVariant *value = NULL;
+    g_variant_get(reply, "(v)", &value);
+    g_variant_unref(reply);
+    /* Read wraps the number in a variant of its own. */
+    while (value != NULL && g_variant_is_of_type(value, G_VARIANT_TYPE_VARIANT)) {
+        GVariant *inner = g_variant_get_variant(value);
+        g_variant_unref(value);
+        value = inner;
+    }
+    guint scheme = 0;
+    if (value != NULL && g_variant_is_of_type(value, G_VARIANT_TYPE_UINT32)) {
+        scheme = g_variant_get_uint32(value);
+    }
+    if (value != NULL) {
+        g_variant_unref(value);
+    }
+    return scheme;
+}
+
+static gboolean theme_name_is_dark(void) {
+    char *name = NULL;
+    g_object_get(gtk_settings_get_default(), "gtk-theme-name", &name, NULL);
+    char *lower = name != NULL ? g_ascii_strdown(name, -1) : NULL;
+    const gboolean dark = lower != NULL && strstr(lower, "dark") != NULL;
+    g_free(lower);
+    g_free(name);
+    return dark;
+}
+
+/* The title bar, the page's prefers-color-scheme and what shows before the page has painted. */
+static void apply_theme(void) {
+    const guint scheme = portal_color_scheme();
+    const gboolean dark = scheme == 1 || (scheme == 0 && theme_name_is_dark());
+    g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", dark, NULL);
+
+    const unsigned rgb = dark ? MIRROR_DARK_BACKGROUND : MIRROR_LIGHT_BACKGROUND;
+    const GdkRGBA background = {
+        ((rgb >> 16) & 0xFF) / 255.0,
+        ((rgb >> 8) & 0xFF) / 255.0,
+        (rgb & 0xFF) / 255.0,
+        1.0,
+    };
+    if (g_web != NULL) {
+        webkit_web_view_set_background_color(g_web, &background);
+    }
+}
+
+static void on_portal_signal(GDBusProxy *proxy, const char *sender, const char *signal,
+                             GVariant *parameters, gpointer user_data) {
+    (void) proxy;
+    (void) sender;
+    (void) user_data;
+    if (g_strcmp0(signal, "SettingChanged") != 0) {
+        return;
+    }
+    const char *space = NULL;
+    const char *key = NULL;
+    g_variant_get(parameters, "(&s&sv)", &space, &key, NULL);
+    if (g_strcmp0(space, "org.freedesktop.appearance") == 0) {
+        apply_theme();
+    }
+}
+
+static void on_theme_name(GObject *settings, GParamSpec *property, gpointer user_data) {
+    (void) settings;
+    (void) property;
+    (void) user_data;
+    apply_theme();
+}
+
+/* Follows the desktop between light and dark while the app runs. */
+static void watch_theme(void) {
+    g_portal = g_dbus_proxy_new_for_bus_sync(
+        G_BUS_TYPE_SESSION, G_DBUS_PROXY_FLAGS_DO_NOT_LOAD_PROPERTIES, NULL,
+        "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
+        "org.freedesktop.portal.Settings", NULL, NULL);
+    if (g_portal != NULL) {
+        g_signal_connect(g_portal, "g-signal", G_CALLBACK(on_portal_signal), NULL);
+    }
+    g_signal_connect(gtk_settings_get_default(), "notify::gtk-theme-name",
+                     G_CALLBACK(on_theme_name), NULL);
+    apply_theme();
+}
+
 static void on_activate(GtkApplication *app, gpointer user_data) {
     (void) user_data;
 
@@ -329,13 +432,7 @@ static void on_activate(GtkApplication *app, gpointer user_data) {
                                          NULL));
     configure(g_web);
 
-    GdkRGBA background = {
-        MIRROR_BACKGROUND_R / 255.0,
-        MIRROR_BACKGROUND_G / 255.0,
-        MIRROR_BACKGROUND_B / 255.0,
-        1.0,
-    };
-    webkit_web_view_set_background_color(g_web, &background);
+    watch_theme();
 
     g_signal_connect(g_web, "decide-policy", G_CALLBACK(on_decide_policy), NULL);
     g_signal_connect(g_web, "load-failed", G_CALLBACK(on_load_failed), NULL);

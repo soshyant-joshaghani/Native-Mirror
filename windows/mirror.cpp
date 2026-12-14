@@ -489,6 +489,62 @@ void HookEvents() {
 #endif
 }
 
+// ---------------------------------------------------------------------------------------------
+// Light and dark
+// ---------------------------------------------------------------------------------------------
+
+// Whether Windows shows apps dark. The page's prefers-color-scheme follows the same setting.
+bool SystemUsesDark() {
+    DWORD light = 1;
+    DWORD size = sizeof(light);
+    RegGetValueW(HKEY_CURRENT_USER,
+                 L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                 L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &size);
+    return light == 0;
+}
+
+COLORREF ColorOf(unsigned rgb) { return RGB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF); }
+
+// Text that reads on `rgb`.
+COLORREF InkOn(unsigned rgb) {
+    const unsigned luminance =
+        (299 * ((rgb >> 16) & 0xFF) + 587 * ((rgb >> 8) & 0xFF) + 114 * (rgb & 0xFF)) / 1000;
+    return luminance >= 153 ? RGB(0x10, 0x10, 0x14) : RGB(0xEC, 0xEE, 0xF5);
+}
+
+unsigned CurrentBackground() {
+    return SystemUsesDark() ? MIRROR_DARK_BACKGROUND : MIRROR_LIGHT_BACKGROUND;
+}
+
+// The title bar, the window behind the page and the webview before it has painted, in the current mode's colours.
+void ApplyTheme(HWND window) {
+    const bool dark_mode = SystemUsesDark();
+    const unsigned surface = dark_mode ? MIRROR_DARK_SURFACE : MIRROR_LIGHT_SURFACE;
+    const unsigned background = CurrentBackground();
+
+    const BOOL dark = dark_mode ? TRUE : FALSE;
+    DwmSetWindowAttribute(window, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
+    // Build 22000+ only; older Windows simply ignores these two.
+    const COLORREF caption = ColorOf(surface);
+    DwmSetWindowAttribute(window, 35 /* DWMWA_CAPTION_COLOR */, &caption, sizeof(caption));
+    const COLORREF text = InkOn(surface);
+    DwmSetWindowAttribute(window, 36 /* DWMWA_TEXT_COLOR */, &text, sizeof(text));
+
+    const HBRUSH previous = reinterpret_cast<HBRUSH>(SetClassLongPtrW(
+        window, GCLP_HBRBACKGROUND,
+        reinterpret_cast<LONG_PTR>(CreateSolidBrush(ColorOf(background)))));
+    if (previous) DeleteObject(previous);
+    InvalidateRect(window, nullptr, TRUE);
+
+    ComPtr<ICoreWebView2Controller2> controller;
+    if (g_controller && SUCCEEDED(g_controller.As(&controller))) {
+        const COREWEBVIEW2_COLOR color{255, static_cast<BYTE>(background >> 16),
+                                       static_cast<BYTE>(background >> 8),
+                                       static_cast<BYTE>(background)};
+        controller->put_DefaultBackgroundColor(color);
+    }
+}
+
 void CreateWebView(HWND window) {
     const std::wstring profile = LocalAppDataPath(MIRROR_APP_ID_W L"\\WebView2");
 
@@ -500,12 +556,13 @@ void CreateWebView(HWND window) {
                 environment->CreateCoreWebView2Controller(
                     window,
                     Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
-                        [](HRESULT inner, ICoreWebView2Controller* controller) -> HRESULT {
+                        [window](HRESULT inner, ICoreWebView2Controller* controller) -> HRESULT {
                             if (FAILED(inner) || !controller) return inner;
                             g_controller = controller;
                             g_controller->get_CoreWebView2(&g_webview);
                             if (!g_webview) return E_FAIL;
 
+                            ApplyTheme(window);
                             ApplySettings();
                             HookEvents();
                             ResizeWebView();
@@ -541,6 +598,13 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
         case WM_SIZE:
             ResizeWebView();
             return 0;
+
+        case WM_SETTINGCHANGE:
+            // The person switched Windows between light and dark.
+            if (lparam && lstrcmpW(reinterpret_cast<LPCWSTR>(lparam), L"ImmersiveColorSet") == 0) {
+                ApplyTheme(window);
+            }
+            break;
 
         case WM_GETMINMAXINFO: {
             auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
@@ -629,15 +693,6 @@ void ApplyDefaultSize(HWND window) {
                  SWP_NOZORDER | SWP_NOMOVE | SWP_NOACTIVATE);
 }
 
-void UseDarkTitleBar(HWND window) {
-    // The title bar should match the app's own colour rather than flashing white.
-    const BOOL dark = TRUE;
-    DwmSetWindowAttribute(window, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
-    const COLORREF caption = RGB(MIRROR_THEME_R, MIRROR_THEME_G, MIRROR_THEME_B);
-    // Build 22000+ only; older Windows simply ignores it.
-    DwmSetWindowAttribute(window, 35 /* DWMWA_CAPTION_COLOR */, &caption, sizeof(caption));
-}
-
 // Hands a deep link to the window that is already running. True means "nothing left to do".
 bool ForwardToRunningInstance(const std::wstring& url) {
     HWND existing = FindWindowW(kWindowClass, nullptr);
@@ -685,8 +740,7 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
     window_class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     window_class.hIcon = g_icon;
     window_class.hIconSm = g_icon;
-    window_class.hbrBackground = CreateSolidBrush(
-        RGB(MIRROR_BACKGROUND_R, MIRROR_BACKGROUND_G, MIRROR_BACKGROUND_B));
+    window_class.hbrBackground = CreateSolidBrush(ColorOf(CurrentBackground()));
     window_class.lpszClassName = kWindowClass;
     if (!RegisterClassExW(&window_class)) return 1;
 
@@ -716,7 +770,7 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
     if (!g_window) return 1;
 
     if (!restored) ApplyDefaultSize(g_window);
-    UseDarkTitleBar(g_window);
+    ApplyTheme(g_window);
     if (!deep_link.empty()) g_pending_url = deep_link;
     CreateWebView(g_window);
 

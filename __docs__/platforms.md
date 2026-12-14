@@ -48,7 +48,8 @@ No installer. One file, double-clickable, copyable.
 
 **No AndroidX. No Kotlin. No Compose.** The only dependency is the Android framework
 itself, which is why the APK is tens of kilobytes rather than megabytes. The theme is
-`@android:style/Theme.Material.NoActionBar` from the platform.
+`@android:style/Theme.Material.Light.NoActionBar` from the platform, and `Theme.Material.NoActionBar` in dark
+mode (`res/values-night/`).
 
 Turning `push` on is the one thing that changes this: it adds `firebase-messaging`, and
 AndroidX with it. See [features.md](./features.md#server-push).

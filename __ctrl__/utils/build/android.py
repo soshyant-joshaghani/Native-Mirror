@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 from lib import icons, signing
-from lib.config import build_app, load_app_file
+from lib.config import COLOR_MODES, build_app, is_light, load_app_file
 from lib.paths import STATIC, client_dir
 from lib.render import render_file, xml_text
 from lib.shell import CTRL_NAME, die, echo, run, warn
@@ -120,7 +120,7 @@ def _push_manifest(enabled: bool) -> str:
             android:resource="@drawable/ic_notification" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_color"
-            android:resource="@color/mirror_theme" />"""
+            android:resource="@color/mirror_primary" />"""
 
 
 def _string_array_items(hosts: list[str]) -> str:
@@ -273,6 +273,7 @@ def _prepare(target: Target, plan: signing.Plan) -> tuple[dict[str, str], int]:
             "user_agent_suffix_xml": xml_text(app.user_agent_suffix),
             "internal_hosts_xml": _string_array_items(app.internal_hosts),
             "external_hosts_xml": _string_array_items(app.external_hosts),
+            **{f"{mode}_bars": "true" if is_light(app.colors[mode]["surface"]) else "false" for mode in COLOR_MODES},
             "zoom": "true" if app.zoom else "false",
             "fullscreen": "true" if app.fullscreen else "false",
             "devtools": "true" if devtools_on(target) else "false",
@@ -286,6 +287,9 @@ def _prepare(target: Target, plan: signing.Plan) -> tuple[dict[str, str], int]:
 
     render_file(_app_dir(target) / "mirror.xml.tmpl", generated / "res" / "values" / "mirror.xml", values)
     render_file(
+        _app_dir(target) / "mirror_night.xml.tmpl", generated / "res" / "values-night" / "mirror_night.xml", values
+    )
+    render_file(
         _app_dir(target) / "AndroidManifest.xml.tmpl", generated / "AndroidManifest.xml", values
     )
 
@@ -295,7 +299,7 @@ def _prepare(target: Target, plan: signing.Plan) -> tuple[dict[str, str], int]:
 
     # res/mipmap-*, the adaptive layers and the notification silhouette.
     icons.copy_tree(
-        icons.ensure("android", app.icon, background=app.theme_color, app_id=app.id), generated
+        icons.ensure("android", app.icon, background=app.icon_background, app_id=app.id), generated
     )
 
     if app.push:

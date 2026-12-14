@@ -22,6 +22,22 @@
 
 static NSString *const kScriptHandler = @"mirror";
 
+static NSColor *MirrorColor(unsigned rgb) {
+    return [NSColor colorWithSRGBRed:((rgb >> 16) & 0xFF) / 255.0
+                               green:((rgb >> 8) & 0xFF) / 255.0
+                                blue:(rgb & 0xFF) / 255.0
+                               alpha:1.0];
+}
+
+/* `light` or `dark`, following the system's appearance as it changes. */
+static NSColor *MirrorDynamic(unsigned light, unsigned dark) {
+    return [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *appearance) {
+        NSAppearanceName match = [appearance
+            bestMatchFromAppearancesWithNames:@[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]];
+        return MirrorColor([match isEqualToString:NSAppearanceNameDarkAqua] ? dark : light);
+    }];
+}
+
 /* ---------------------------------------------------------------------------------------
  * Host matching: the same rule as every other client — equal to the rule, or a subdomain.
  * ------------------------------------------------------------------------------------ */
@@ -109,10 +125,9 @@ static void OpenOutside(NSURL *url) {
                       defer:NO];
     self.window.title = @MIRROR_APP_NAME;
     self.window.contentMinSize = NSMakeSize(MIRROR_WINDOW_MIN_WIDTH, MIRROR_WINDOW_MIN_HEIGHT);
-    self.window.backgroundColor = [NSColor colorWithSRGBRed:(MIRROR_BACKGROUND_R / 255.0)
-                                                      green:(MIRROR_BACKGROUND_G / 255.0)
-                                                       blue:(MIRROR_BACKGROUND_B / 255.0)
-                                                      alpha:1.0];
+    /* The title bar shows the window's colour: the surface colour, light or dark with the system. */
+    self.window.titlebarAppearsTransparent = YES;
+    self.window.backgroundColor = MirrorDynamic(MIRROR_LIGHT_SURFACE, MIRROR_DARK_SURFACE);
 #if MIRROR_REMEMBER_WINDOW
     /* AppKit remembers the frame for us, keyed by this name. */
     [self.window setFrameAutosaveName:@"MirrorWindow"];
@@ -132,6 +147,10 @@ static void OpenOutside(NSURL *url) {
     self.web = [[WKWebView alloc] initWithFrame:frame configuration:configuration];
     self.web.navigationDelegate = self;
     self.web.UIDelegate = self;
+    if (@available(macOS 12.0, *)) {
+        self.web.underPageBackgroundColor =
+            MirrorDynamic(MIRROR_LIGHT_BACKGROUND, MIRROR_DARK_BACKGROUND);
+    }
     /* Two-finger swipe for back and forward, the gesture a Mac user expects. */
     self.web.allowsBackForwardNavigationGestures = YES;
     self.web.allowsMagnification = MIRROR_ZOOM ? YES : NO;

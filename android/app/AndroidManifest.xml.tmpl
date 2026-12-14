@@ -57,7 +57,9 @@
             android:launchMode="singleTask"
             android:screenOrientation="{{orientation}}"
             android:windowSoftInputMode="adjustResize"
-            android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|density|layoutDirection|navigation|fontScale|locale">
+            android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|density|layoutDirection|navigation|fontScale|locale">
+            <!-- uiMode is left out on purpose: when the device turns dark or light the activity is rebuilt with
+                 the other colours and comes back to the page it was on. -->
 
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

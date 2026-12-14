@@ -56,8 +56,8 @@ final class MirrorConfig {
         return context.getResources().getBoolean(R.bool.mirror_push);
     }
 
-    static int themeColor(Context context) {
-        return context.getResources().getColor(R.color.mirror_theme, context.getTheme());
+    static int primaryColor(Context context) {
+        return context.getColor(R.color.mirror_primary);
     }
 
     /**

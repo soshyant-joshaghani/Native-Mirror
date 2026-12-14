@@ -95,7 +95,7 @@ def build(target: Target) -> Path:
 
     # The icon the window, taskbar and alt-tab card use, derived from static/icon.png.
     icon_dir = icons.ensure(
-        "windows", target.app.icon, background=target.app.theme_color, app_id=target.app.id
+        "windows", target.app.icon, background=target.app.icon_background, app_id=target.app.id
     )
     values["icon_rc_path"] = _rc_path(icon_dir / "app.ico")
     values["manifest_rc_path"] = _rc_path(target.source / "mirror.manifest")

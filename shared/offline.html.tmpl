@@ -7,41 +7,46 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>{{name}}</title>
 <style>
-  :root { color-scheme: dark light }
+  /* The app's own colours, following the device's light or dark. */
+  :root {
+    color-scheme: dark light;
+    --background: {{dark_background}}; --surface: {{dark_surface}}; --primary: {{dark_primary}};
+    --text: {{dark_text}}; --on-primary: {{dark_on_primary}};
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --background: {{light_background}}; --surface: {{light_surface}}; --primary: {{light_primary}};
+      --text: {{light_text}}; --on-primary: {{light_on_primary}};
+    }
+  }
   * { box-sizing: border-box }
   body {
     margin: 0; min-height: 100vh; display: grid; place-items: center;
     padding: max(24px, env(safe-area-inset-top)) 24px;
-    background: {{background_color}};
-    color: #eceef5;
+    background: var(--background);
+    color: var(--text);
     font: 400 16px/1.55 -apple-system, "Segoe UI", Roboto, Cantarell, system-ui, sans-serif;
     -webkit-user-select: none; user-select: none;
   }
   main { width: 100%; max-width: 22rem; text-align: center }
   .mark {
     width: 56px; height: 56px; margin: 0 auto 1.25rem; border-radius: 16px;
-    background: {{theme_color}}; border: 1px solid #ffffff1f;
+    background: var(--surface); border: 1px solid #80808033;
     display: grid; place-items: center;
   }
-  .mark span { width: 18px; height: 18px; border-radius: 4px; background: #eceef5; opacity: .85 }
+  .mark span { width: 18px; height: 18px; border-radius: 4px; background: var(--primary) }
   h1 { margin: 0 0 .4rem; font-size: 1.125rem; font-weight: 600; letter-spacing: -.01em }
-  p { margin: 0; color: #eceef5a6; font-size: .9375rem }
-  .host { margin-top: .9rem; font-size: .8125rem; color: #eceef566; word-break: break-all }
+  p { margin: 0; opacity: .65; font-size: .9375rem }
+  .host { margin-top: .9rem; font-size: .8125rem; opacity: .4; word-break: break-all }
   button {
     margin-top: 1.75rem; width: 100%; padding: .8rem 1.25rem;
-    font: inherit; font-weight: 550; color: #101014;
-    background: #eceef5; border: 0; border-radius: 10px; cursor: pointer;
+    font: inherit; font-weight: 550; color: var(--on-primary);
+    background: var(--primary); border: 0; border-radius: 10px; cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
-  button:hover { background: #fff }
+  button:hover { filter: brightness(1.08) }
   button:active { transform: translateY(1px) }
   button[disabled] { opacity: .5; cursor: default; transform: none }
-  @media (prefers-color-scheme: light) {
-    body { background: #f6f7f9; color: #101014 }
-    p { color: #10101499 } .host { color: #10101466 }
-    button { background: #101014; color: #f6f7f9 }
-    button:hover { background: #26262e }
-  }
 </style>
 <main>
   <div class="mark" aria-hidden="true"><span></span></div>

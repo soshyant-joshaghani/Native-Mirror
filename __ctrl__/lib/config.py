@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
 
+from lib.env import env_value, product_value
 from lib.paths import APP_FILE, ICON_FILE, PLATFORMS_FILE
 from lib.shell import CTRL_NAME, die, host_os
 
@@ -43,7 +44,14 @@ DEFAULT_WINDOW = {
     "min_height": 520,
     "remember": True,
 }
-DEFAULT_THEME = "#101014"
+# The app's colours, one set for each mode of the device: the window behind the page, the system bars and title bar,
+# and the accent (progress line, buttons of the offline page).
+COLOR_MODES = ("light", "dark")
+COLOR_ROLES = ("background", "surface", "primary")
+DEFAULT_COLORS = {
+    "light": {"background": "#fafafa", "surface": "#ffffff", "primary": "#0ea5e9"},
+    "dark": {"background": "#09090b", "surface": "#18181b", "primary": "#0ea5e9"},
+}
 
 
 # --- platforms ---------------------------------------------------------------------------------
@@ -121,6 +129,37 @@ def parse_color(value: str, *, what: str = "color") -> tuple[int, int, int]:
     return int(text[0:2], 16), int(text[2:4], 16), int(text[4:6], 16)
 
 
+def is_light(color: str) -> bool:
+    """Whether dark ink reads on this colour."""
+    red, green, blue = parse_color(color)
+    return (0.299 * red + 0.587 * green + 0.114 * blue) / 255 >= 0.6
+
+
+def color_env_key(mode: str, role: str) -> str:
+    """MIRROR_DARK_PRIMARY and friends."""
+    return f"MIRROR_{mode}_{role}".upper()
+
+
+def resolve_colors(raw: object) -> dict[str, dict[str, str]]:
+    """app.json's `colors` over the defaults, and an env key over both."""
+    given = raw or {}
+    if not isinstance(given, dict) or set(given) - set(COLOR_MODES):
+        raise die(f"colors holds {' and '.join(COLOR_MODES)}, nothing else")
+    out: dict[str, dict[str, str]] = {}
+    for mode in COLOR_MODES:
+        values = given.get(mode) or {}
+        if not isinstance(values, dict) or set(values) - set(COLOR_ROLES):
+            raise die(f"colors.{mode} holds {', '.join(COLOR_ROLES)}, nothing else")
+        out[mode] = {}
+        for role in COLOR_ROLES:
+            key = color_env_key(mode, role)
+            override = env_value(key) or product_value(key)
+            value = str(override or values.get(role) or DEFAULT_COLORS[mode][role])
+            red, green, blue = parse_color(value, what=key if override else f"colors.{mode}.{role}")
+            out[mode][role] = f"#{red:02x}{green:02x}{blue:02x}"
+    return out
+
+
 def is_url(spec: str) -> bool:
     return spec.startswith(("http://", "https://"))
 
@@ -149,8 +188,7 @@ class App:
     bundle_id: str
     version: str
     version_code: int
-    theme_color: str
-    background_color: str
+    colors: dict[str, dict[str, str]]
     user_agent_suffix: str
     scheme: str
     deep_link_hosts: list[str]
@@ -195,27 +233,25 @@ class App:
         out = re.sub(r"[^A-Za-z0-9._-]+", "", self.name.title().replace(" ", ""))
         return out or self.id
 
-    def theme_rgb(self) -> tuple[int, int, int]:
-        return parse_color(self.theme_color, what="theme_color")
-
-    def background_rgb(self) -> tuple[int, int, int]:
-        return parse_color(self.background_color, what="background_color")
+    @property
+    def icon_background(self) -> str:
+        """The tile behind the icon, the same in both modes."""
+        return self.colors["dark"]["background"]
 
 
 FLAG_FIELDS = {"push", "fullscreen", "zoom", "context_menu", "devtools"}
 LIST_FIELDS = {"deep_link_hosts", "allow_hosts", "external_hosts"}
 TEXT_FIELDS = {
-    "id", "name", "url", "bundle_id", "version", "theme_color", "background_color",
-    "user_agent_suffix", "scheme", "orientation",
+    "id", "name", "url", "bundle_id", "version", "user_agent_suffix", "scheme", "orientation",
 }
-KNOWN_FIELDS = {"version_code", "window", *TEXT_FIELDS, *FLAG_FIELDS, *LIST_FIELDS}
+KNOWN_FIELDS = {"version_code", "colors", "window", *TEXT_FIELDS, *FLAG_FIELDS, *LIST_FIELDS}
 
 # The order app.json is written in: identity, then what it mirrors, then look, then
 # behaviour. Readable top to bottom rather than alphabetical.
 FIELD_ORDER = [
     "id", "name", "url",
     "bundle_id", "version", "version_code",
-    "theme_color", "background_color",
+    "colors",
     "scheme", "user_agent_suffix",
     "deep_link_hosts", "allow_hosts", "external_hosts",
     "push", "orientation", "fullscreen", "zoom", "context_menu", "devtools",
@@ -248,8 +284,7 @@ def template(url: str, *, name: str | None = None) -> dict:
         "bundle_id": bundle_id_from_url(url),
         "version": "0.1.0",
         "version_code": 1,
-        "theme_color": DEFAULT_THEME,
-        "background_color": DEFAULT_THEME,
+        "colors": {mode: dict(DEFAULT_COLORS[mode]) for mode in COLOR_MODES},
         "scheme": short,
         "user_agent_suffix": f"{ua_stem}Mirror/0.1.0",
         "deep_link_hosts": hosts,
@@ -334,11 +369,6 @@ def build_app(raw: dict) -> App:
     name = str(raw.get("name") or bare_host(url).split(".")[0].title())
     version = str(raw.get("version") or "0.1.0")
 
-    theme = str(raw.get("theme_color") or DEFAULT_THEME)
-    parse_color(theme, what="theme_color")
-    background = str(raw.get("background_color") or theme)
-    parse_color(background, what="background_color")
-
     ua_stem = re.sub(r"[^A-Za-z0-9]", "", name.title()) or "Mirror"
     ua = raw.get("user_agent_suffix")
     ua = f"{ua_stem}Mirror/{version}" if ua is None else str(ua)
@@ -357,8 +387,7 @@ def build_app(raw: dict) -> App:
         bundle_id=str(raw.get("bundle_id") or bundle_id_from_url(url)),
         version=version,
         version_code=int(raw.get("version_code") or 1),
-        theme_color=theme,
-        background_color=background,
+        colors=resolve_colors(raw.get("colors")),
         user_agent_suffix=ua,
         scheme=slug(str(raw.get("scheme") or app_id)),
         deep_link_hosts=[h.lower() for h in (raw.get("deep_link_hosts") or [host_of(url)])],

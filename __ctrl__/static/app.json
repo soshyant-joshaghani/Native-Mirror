@@ -5,8 +5,18 @@
   "bundle_id": "com.example.mirror",
   "version": "0.1.0",
   "version_code": 1,
-  "theme_color": "#101014",
-  "background_color": "#101014",
+  "colors": {
+    "light": {
+      "background": "#fafafa",
+      "surface": "#ffffff",
+      "primary": "#0ea5e9"
+    },
+    "dark": {
+      "background": "#09090b",
+      "surface": "#18181b",
+      "primary": "#0ea5e9"
+    }
+  },
   "scheme": "example",
   "user_agent_suffix": "ExampleMirror/0.1.0",
   "deep_link_hosts": [

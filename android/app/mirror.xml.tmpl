@@ -21,8 +21,12 @@
 {{external_hosts_xml}}
     </string-array>
 
-    <color name="mirror_theme">{{theme_color}}</color>
-    <color name="mirror_background">{{background_color}}</color>
+    <!-- The colours of light mode; values-night/mirror_night.xml holds those of dark mode. -->
+    <color name="mirror_background">{{light_background}}</color>
+    <color name="mirror_surface">{{light_surface}}</color>
+    <color name="mirror_primary">{{light_primary}}</color>
+    <!-- Dark icons on the system bars, when the surface under them is light. -->
+    <bool name="mirror_light_bars">{{light_bars}}</bool>
 
     <bool name="mirror_zoom">{{zoom}}</bool>
     <bool name="mirror_fullscreen">{{fullscreen}}</bool>

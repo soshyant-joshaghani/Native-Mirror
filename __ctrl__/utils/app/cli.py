@@ -10,6 +10,8 @@ from __future__ import annotations
 import argparse
 
 from lib.config import (
+    COLOR_MODES,
+    COLOR_ROLES,
     KNOWN_FIELDS,
     LIST_FIELDS,
     build_app,
@@ -31,7 +33,10 @@ def cmd_show(_: argparse.Namespace) -> int:
         ("bundle_id", app.bundle_id),
         ("version", f"{app.version} ({app.version_code})"),
         ("icon", str(ICON_FILE)),
-        ("theme / background", f"{app.theme_color} / {app.background_color}"),
+        *(
+            (f"colours, {mode}", " / ".join(f"{role} {app.colors[mode][role]}" for role in COLOR_ROLES))
+            for mode in COLOR_MODES
+        ),
         ("user agent suffix", app.user_agent_suffix or "(unchanged)"),
         ("scheme", f"{app.scheme}://"),
         ("deep link hosts", ", ".join(app.deep_link_hosts) or "(none)"),
@@ -69,6 +74,13 @@ def cmd_set(args: argparse.Namespace) -> int:
         if not sep:
             raise die(f"expected KEY=VALUE, got {item!r}")
         key = key.strip().replace("-", "_")
+        if key.startswith("colors."):
+            _, mode, role = (key.split(".") + ["", ""])[:3]
+            if mode not in COLOR_MODES or role not in COLOR_ROLES:
+                raise die(f"{key!r} is not colors.<{'|'.join(COLOR_MODES)}>.<{'|'.join(COLOR_ROLES)}>")
+            data.setdefault("colors", {}).setdefault(mode, {})[role] = value.strip()
+            changed.append(key)
+            continue
         if key not in KNOWN_FIELDS:
             close = ", ".join(sorted(k for k in KNOWN_FIELDS if k.startswith(key[:3])))
             raise die(
@@ -76,6 +88,8 @@ def cmd_set(args: argparse.Namespace) -> int:
                 + (f" Did you mean: {close}?" if close else "")
                 + "\n       See __docs__/app.md for every field."
             )
+        if key == "colors":
+            raise die(f"set one colour at a time:  {CTRL_NAME} app set colors.dark.primary=#e8751a")
         if key == "window":
             raise die(
                 "window is an object; edit it in app.json directly, e.g.\n"
@@ -89,6 +103,10 @@ def cmd_set(args: argparse.Namespace) -> int:
     save_app_file(data)
 
     for key in changed:
+        if key.startswith("colors."):
+            _, mode, role = key.split(".")
+            echo(f"{key} = {data['colors'][mode][role]}")
+            continue
         shown = data[key]
         if key in LIST_FIELDS:
             shown = ", ".join(shown) or "(none)"
@@ -113,6 +131,7 @@ def build_app_subparser(sub: argparse._SubParsersAction) -> None:
             f"  {CTRL_NAME} app set name=\"Example\" version=0.2.0 version_code=2\n"
             f"  {CTRL_NAME} app set allow_hosts=pay.example.net,id.example.net\n"
             f"  {CTRL_NAME} app set push=true devtools=false\n"
+            f"  {CTRL_NAME} app set colors.light.primary=#e8751a colors.dark.primary=#e8751a\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )

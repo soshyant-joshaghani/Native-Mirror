@@ -74,7 +74,7 @@ def _prepare(target: Target) -> Path:
     )
     icons.copy_tree(
         icons.ensure(
-            "linux", target.app.icon, background=target.app.theme_color, app_id=target.app.id
+            "linux", target.app.icon, background=target.app.icon_background, app_id=target.app.id
         ),
         generated / "icons",
     )

@@ -11,7 +11,7 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
-from lib.config import App
+from lib.config import COLOR_MODES, COLOR_ROLES, App, is_light
 from lib.paths import ROOT, client_dir, dist_dir, generated_dir
 from lib.render import c_string, render
 from lib.shell import die, echo
@@ -102,6 +102,22 @@ class Target:
             )
 
 
+def ink(color: str) -> str:
+    """Text that reads on `color`."""
+    return "#101014" if is_light(color) else "#eceef5"
+
+
+def color_values(app: App) -> dict[str, str]:
+    """`light_surface` (#rrggbb) and `light_surface_hex` (rrggbb, for a 0x literal), for every mode and role."""
+    values: dict[str, str] = {}
+    for mode in COLOR_MODES:
+        for role in COLOR_ROLES:
+            color = app.colors[mode][role]
+            values[f"{mode}_{role}"] = color
+            values[f"{mode}_{role}_hex"] = color.lstrip("#")
+    return values
+
+
 def offline_page(app: App) -> str:
     """The offline page for this app, shared by every client."""
     if not OFFLINE_TEMPLATE.is_file():
@@ -112,8 +128,9 @@ def offline_page(app: App) -> str:
             "name": app.name,
             "host": app.host,
             "url": app.url,
-            "theme_color": app.theme_color,
-            "background_color": app.background_color,
+            **color_values(app),
+            **{f"{mode}_text": ink(app.colors[mode]["background"]) for mode in COLOR_MODES},
+            **{f"{mode}_on_primary": ink(app.colors[mode]["primary"]) for mode in COLOR_MODES},
         },
     )
 
@@ -124,8 +141,6 @@ def base_values(target: Target) -> dict[str, object]:
     A platform module adds its own spellings for lists and booleans on top of this.
     """
     app = target.app
-    theme = app.theme_rgb()
-    background = app.background_rgb()
     return {
         "app_id": app.id,
         "app_name": app.name,
@@ -138,14 +153,7 @@ def base_values(target: Target) -> dict[str, object]:
         "version": app.version,
         "version_code": app.version_code,
         "user_agent_suffix": app.user_agent_suffix,
-        "theme_color": app.theme_color,
-        "background_color": app.background_color,
-        "theme_r": theme[0],
-        "theme_g": theme[1],
-        "theme_b": theme[2],
-        "background_r": background[0],
-        "background_g": background[1],
-        "background_b": background[2],
+        **color_values(app),
         "window_width": int(app.window["width"]),
         "window_height": int(app.window["height"]),
         "window_min_width": int(app.window["min_width"]),

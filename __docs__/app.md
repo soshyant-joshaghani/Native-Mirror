@@ -59,8 +59,7 @@ Only `url` is truly required; everything else has a default, and `setup` fills t
 | `bundle_id` | reverse-DNS | host reversed + `.mirror` | `applicationId`, `CFBundleIdentifier` |
 | `version` | semver | `0.1.0` | `versionName`, `CFBundleShortVersionString`, the `.exe` version resource |
 | `version_code` | int | `1` | Android `versionCode`, iOS `CFBundleVersion`. Raise it for every store upload |
-| `theme_color` | hex | `#101014` | Title bar, Android status bar, splash, offline page |
-| `background_color` | hex | `theme_color` | The window's own background, visible for the instant before first paint |
+| `colors` | object | below | The app's colours in light and in dark mode — see [Colours](#colours) |
 | `scheme` | slug | `id` | Custom URL scheme. On Windows this *is* the deep link |
 | `user_agent_suffix` | string | `<Name>Mirror/<version>` | Appended to the webview's UA so your server can tell the app from the browser. `""` leaves the UA alone |
 | `deep_link_hosts` | list | the host, and its `www.` | Hosts whose `https://` links should open the app. Needs a file on your server — see [features.md](./features.md#deep-links) |
@@ -81,6 +80,33 @@ Only `url` is truly required; everything else has a default, and `setup` fills t
   "remember": true                  // restore size and position on next launch
 }
 ```
+
+## Colours
+
+Six colours: three for a device in light mode and three for dark mode. Every client follows the device
+and changes with it while it runs; the page sees the same choice as `prefers-color-scheme`.
+
+```jsonc
+"colors": {
+  "light": { "background": "#fafafa", "surface": "#ffffff", "primary": "#0ea5e9" },
+  "dark":  { "background": "#09090b", "surface": "#18181b", "primary": "#0ea5e9" }
+}
+```
+
+| Role | Where it shows |
+|------|----------------|
+| `background` | Behind the page: the window, the splash and launch screen, the offline page |
+| `surface` | The system bars on Android and iOS, the title bar on Windows and macOS, the offline page's tile |
+| `primary` | The loading line, the accent of native controls, the offline page's button and mark |
+
+The icon's tile uses the dark `background` in both modes.
+
+**Over `app.json`**, without editing it: `MIRROR_LIGHT_BACKGROUND`, `MIRROR_LIGHT_SURFACE`,
+`MIRROR_LIGHT_PRIMARY`, `MIRROR_DARK_BACKGROUND`, `MIRROR_DARK_SURFACE`, `MIRROR_DARK_PRIMARY`, read from
+the environment, then `__ctrl__/.env`, then — for a mirror inside a product, as `<product>/mirror/` — the
+product's own `__ctrl__/.env`. So a product keeps its look beside its other settings.
+
+On Linux the title bar is the desktop's own theme (light or dark); `surface` is not applied there.
 
 **`allow_hosts` is the field people forget.** A checkout that redirects to a payment
 gateway and back will leave the app for the browser — and lose the session — unless the

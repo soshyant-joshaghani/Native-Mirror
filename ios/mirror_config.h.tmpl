@@ -28,9 +28,11 @@
 
 /* --- appearance ---------------------------------------------------------------------- */
 
-#define MIRROR_BACKGROUND_R        {{background_r}}
-#define MIRROR_BACKGROUND_G        {{background_g}}
-#define MIRROR_BACKGROUND_B        {{background_b}}
+/* The app's colours as 0xRRGGBB, one set for each of the system's modes. */
+#define MIRROR_LIGHT_BACKGROUND    0x{{light_background_hex}}
+#define MIRROR_DARK_BACKGROUND     0x{{dark_background_hex}}
+#define MIRROR_LIGHT_SURFACE       0x{{light_surface_hex}}
+#define MIRROR_DARK_SURFACE        0x{{dark_surface_hex}}
 
 /* --- behaviour ----------------------------------------------------------------------- */
 

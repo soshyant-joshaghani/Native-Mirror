@@ -81,7 +81,7 @@ public final class MirrorPushService extends FirebaseMessagingService {
                 .setContentText(body)
                 .setStyle(new Notification.BigTextStyle().bigText(body))
                 .setSmallIcon(R.drawable.ic_notification)
-                .setColor(MirrorConfig.themeColor(this))
+                .setColor(MirrorConfig.primaryColor(this))
                 .setAutoCancel(true)
                 .setContentIntent(PendingIntent.getActivity(
                         this,

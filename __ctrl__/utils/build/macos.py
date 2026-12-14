@@ -50,7 +50,7 @@ def _prepare(target: Target) -> Path:
     render_file(target.source / "Info.plist.tmpl", generated / "Info.plist", values)
     icons.copy_tree(
         icons.ensure(
-            "macos", target.app.icon, background=target.app.theme_color, app_id=target.app.id
+            "macos", target.app.icon, background=target.app.icon_background, app_id=target.app.id
         ),
         generated,
     )

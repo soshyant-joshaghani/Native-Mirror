@@ -13,6 +13,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.webkit.CookieManager;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
@@ -61,18 +62,17 @@ public final class MirrorActivity extends Activity {
         offlineHtml = MirrorConfig.offlineHtml(this);
 
         final FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(
-                getResources().getColor(R.color.mirror_background, getTheme()));
+        root.setBackgroundColor(getColor(R.color.mirror_surface));
+        keepBetweenSystemBars(root);
 
         web = new WebView(this);
         web.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        web.setBackgroundColor(
-                getResources().getColor(R.color.mirror_background, getTheme()));
+        web.setBackgroundColor(getColor(R.color.mirror_background));
         root.addView(web);
 
         progress = new View(this);
-        progress.setBackgroundColor(MirrorConfig.themeColor(this));
+        progress.setBackgroundColor(MirrorConfig.primaryColor(this));
         final int thickness = Math.round(TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, 3f, getResources().getDisplayMetrics()));
         final FrameLayout.LayoutParams progressLayout =
@@ -99,6 +99,25 @@ public final class MirrorActivity extends Activity {
         askForNotificationsOnce();
         final String deepLink = MirrorConfig.navigationFor(this, getIntent().getData());
         load(deepLink != null ? deepLink : MirrorConfig.url(this));
+    }
+
+    /**
+     * From Android 15 an app that targets it is drawn under the system bars and the bar colours are ignored: keep the
+     * page between the bars (and above the keyboard), on a root painted the surface colour, which is what the bars
+     * then show. Elsewhere the system lays the window out like that itself.
+     */
+    private void keepBetweenSystemBars(View root) {
+        if (Build.VERSION.SDK_INT < 35 || getApplicationInfo().targetSdkVersion < 35) {
+            return;
+        }
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            final android.graphics.Insets taken = insets.getInsets(
+                    WindowInsets.Type.systemBars()
+                            | WindowInsets.Type.displayCutout()
+                            | WindowInsets.Type.ime());
+            view.setPadding(taken.left, taken.top, taken.right, taken.bottom);
+            return WindowInsets.CONSUMED;
+        });
     }
 
     private void configure(WebView view) {

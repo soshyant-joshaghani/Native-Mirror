@@ -40,7 +40,7 @@ def _summary(app: App) -> None:
         ("url", app.url),
         ("bundle id", app.bundle_id),
         ("version", f"{app.version} ({app.version_code})"),
-        ("theme", app.theme_color),
+        *((f"colours, {mode}", " ".join(app.colors[mode].values())) for mode in ("light", "dark")),
         ("scheme", f"{app.scheme}://"),
         ("deep links", ", ".join(app.deep_link_hosts) or "(none)"),
         ("stays in the app", ", ".join(app.internal_hosts)),
@@ -98,7 +98,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
         icons.ensure(
             platform["id"],
             app.icon,
-            background=app.theme_color,
+            background=app.icon_background,
             app_id=app.id,
             force=True,
             quiet=False,

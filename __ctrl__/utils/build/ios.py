@@ -9,12 +9,14 @@ Untested — see platforms.json.
 
 from __future__ import annotations
 
+import json
 import plistlib
 import shutil
 import zipfile
 from pathlib import Path
 
 from lib import icons
+from lib.config import parse_color
 from lib.render import c_string, render_file, xml_text
 from lib.shell import capture, die, echo, run, which
 from utils.build.common import Target, base_values, devtools_on, rendered, report
@@ -88,11 +90,29 @@ def _prepare(target: Target) -> Path:
     )
     icons.copy_tree(
         icons.ensure(
-            "ios", target.app.icon, background=target.app.theme_color, app_id=target.app.id
+            "ios", target.app.icon, background=target.app.icon_background, app_id=target.app.id
         ),
         generated,
     )
+    _launch_color(target, generated)
     return generated
+
+
+def _launch_color(target: Target, generated: Path) -> None:
+    """The colour of the launch screen (`LaunchBackground` in Info.plist), for light and dark."""
+
+    def entry(mode: str, **appearance: object) -> dict[str, object]:
+        red, green, blue = parse_color(target.app.colors[mode]["background"])
+        components = {"red": f"0x{red:02X}", "green": f"0x{green:02X}", "blue": f"0x{blue:02X}", "alpha": "1.000"}
+        return {"idiom": "universal", "color": {"color-space": "srgb", "components": components}, **appearance}
+
+    folder = generated / "Assets.xcassets" / "LaunchBackground.colorset"
+    folder.mkdir(parents=True, exist_ok=True)
+    contents = {
+        "colors": [entry("light"), entry("dark", appearances=[{"appearance": "luminosity", "value": "dark"}])],
+        "info": {"author": "xcode", "version": 1},
+    }
+    (folder / "Contents.json").write_text(json.dumps(contents, indent=2) + "\n", encoding="utf-8")
 
 
 def _sdk(device: bool) -> str:
