@@ -61,7 +61,7 @@ Only `url` is truly required; everything else has a default, and `setup` fills t
 | `version_code` | int | `1` | Android `versionCode`, iOS `CFBundleVersion`. Raise it for every store upload |
 | `colors` | object | below | The app's colours in light and in dark mode — see [Colours](#colours) |
 | `scheme` | slug | `id` | Custom URL scheme. On Windows this *is* the deep link |
-| `user_agent_suffix` | string | `<Name>Mirror/<version>` | Appended to the webview's UA so your server can tell the app from the browser. `""` leaves the UA alone |
+| `user_agent_suffix` | string | `<Name>Mirror/<version>` | Appended to the webview's UA so your server can tell the app from the browser, followed by two products the build adds itself: `MirrorStore/<store>` (the `publish` store id such as `myket`, or `direct` for any other build) and `MirrorPlatform/<platform>` (`android`, `windows`, ...). A site reads them to show a Myket page in Myket and a different one in Steam. `""` leaves the UA alone and adds nothing |
 | `deep_link_hosts` | list | the host, and its `www.` | Hosts whose `https://` links should open the app. Needs a file on your server — see [features.md](./features.md#deep-links) |
 | `allow_hosts` | list | `[]` | Extra hosts that stay **inside** the app |
 | `external_hosts` | list | `[]` | Hosts always pushed **out** to the browser, even on your own domain. Beats `allow_hosts` |

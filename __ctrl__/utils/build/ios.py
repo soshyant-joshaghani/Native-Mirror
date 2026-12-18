@@ -19,7 +19,7 @@ from lib import icons
 from lib.config import parse_color
 from lib.render import c_string, render_file, xml_text
 from lib.shell import capture, die, echo, run, which
-from utils.build.common import Target, base_values, devtools_on, rendered, report
+from utils.build.common import Target, base_values, devtools_on, rendered, report, user_agent
 
 XCODE_HINT = "Install Xcode from the App Store, then:  sudo xcode-select -s /Applications/Xcode.app"
 
@@ -63,8 +63,8 @@ def _values(target: Target) -> dict[str, object]:
             "zoom": 1 if app.zoom else 0,
             "fullscreen": 1 if app.fullscreen else 0,
             "push": 1 if app.push else 0,
-            "has_user_agent": 1 if app.user_agent_suffix else 0,
-            "user_agent_suffix": c_string(app.user_agent_suffix),
+            "has_user_agent": 1 if user_agent(target) else 0,
+            "user_agent_suffix": c_string(user_agent(target)),
             "orientations_plist": "\n".join(
                 f"        <string>{name}</string>" for name in ORIENTATIONS[app.orientation]
             ),

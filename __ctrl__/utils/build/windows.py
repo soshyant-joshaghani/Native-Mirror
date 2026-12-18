@@ -16,7 +16,7 @@ from lib.paths import CACHE
 from lib.render import c_string, render_file, xml_text
 from lib.shell import die, echo, run
 from lib.toolchain import msvc_env, webview2_paths, webview2_runtime_version, windows_sdk_tool
-from utils.build.common import Target, base_values, devtools_on, rendered, report
+from utils.build.common import Target, base_values, devtools_on, rendered, report, user_agent
 
 
 def _host_array(hosts: list[str]) -> str:
@@ -48,8 +48,8 @@ def _values(target: Target) -> dict[str, object]:
             # Page notifications reach the tray. Always on: a mirror with no notifications
             # at all is a worse app, and the cost is one tray icon created on first use.
             "notifications": 1,
-            "has_user_agent": 1 if app.user_agent_suffix else 0,
-            "user_agent_suffix": c_string(app.user_agent_suffix),
+            "has_user_agent": 1 if user_agent(target) else 0,
+            "user_agent_suffix": c_string(user_agent(target)),
             "version_commas": _version_commas(app.version),
         }
     )

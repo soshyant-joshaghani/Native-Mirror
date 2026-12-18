@@ -14,7 +14,7 @@ from lib import icons
 from lib.render import c_string, render_file
 from lib.shell import die, echo, run, which
 from lib.toolchain import linux_install_hint, linux_webkit_package, pkg_config, pkg_config_exists
-from utils.build.common import Target, base_values, devtools_on, rendered, report
+from utils.build.common import Target, base_values, devtools_on, rendered, report, user_agent
 
 GTK_PACKAGE = "gtk+-3.0"
 
@@ -56,8 +56,8 @@ def _values(target: Target) -> dict[str, object]:
             "devtools": 1 if devtools_on(target) else 0,
             # WebKitGTK can show page notifications through GNotification, so it always can.
             "notifications": 1,
-            "has_user_agent": 1 if app.user_agent_suffix else 0,
-            "user_agent_suffix": c_string(app.user_agent_suffix),
+            "has_user_agent": 1 if user_agent(target) else 0,
+            "user_agent_suffix": c_string(user_agent(target)),
         }
     )
     return values

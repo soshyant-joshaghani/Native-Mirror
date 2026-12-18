@@ -137,6 +137,20 @@ def offline_page(app: App) -> str:
     )
 
 
+def user_agent(target: Target) -> str:
+    """The user agent this build adds to its webview's: the app's own product, then where the build came from.
+
+    `HeroMirror/1.0 MirrorStore/myket MirrorPlatform/android`. The site reads the two extra products to tell a
+    store listing from the direct download (`direct` for any build `publish` did not make) and one system from
+    another, without a bridge or a query string, so it can show a Myket page in Myket and not in Steam. Empty when
+    the app has no suffix: then the webview's own agent goes out untouched.
+    """
+    if not target.app.user_agent_suffix:
+        return ""
+    store = target.store or "direct"
+    return f"{target.app.user_agent_suffix} MirrorStore/{store} MirrorPlatform/{target.platform_id}"
+
+
 def base_values(target: Target) -> dict[str, object]:
     """Config every client template wants, in language-neutral form.
 
@@ -154,7 +168,7 @@ def base_values(target: Target) -> dict[str, object]:
         "bundle_id": app.bundle_id,
         "version": app.version,
         "version_code": app.version_code,
-        "user_agent_suffix": app.user_agent_suffix,
+        "user_agent_suffix": user_agent(target),
         **color_values(app),
         "window_width": int(app.window["width"]),
         "window_height": int(app.window["height"]),

@@ -13,7 +13,7 @@ from lib import icons
 from lib.render import c_string, render_file, xml_text
 from lib.shell import capture, die, echo, run, which
 from lib.toolchain import clang_path, host_arch, macos_sdk_path, xcode_select
-from utils.build.common import Target, base_values, devtools_on, rendered, report
+from utils.build.common import Target, base_values, devtools_on, rendered, report, user_agent
 
 XCODE_HINT = "Install the command line tools:  xcode-select --install"
 
@@ -36,8 +36,8 @@ def _values(target: Target) -> dict[str, object]:
             "remember_window": 1 if app.window.get("remember", True) else 0,
             "devtools": 1 if devtools_on(target) else 0,
             "zoom": 1 if app.zoom else 0,
-            "has_user_agent": 1 if app.user_agent_suffix else 0,
-            "user_agent_suffix": c_string(app.user_agent_suffix),
+            "has_user_agent": 1 if user_agent(target) else 0,
+            "user_agent_suffix": c_string(user_agent(target)),
         }
     )
     return values

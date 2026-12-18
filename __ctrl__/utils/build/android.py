@@ -44,6 +44,7 @@ from utils.build.common import (
     offline_page,
     rendered,
     report,
+    user_agent,
 )
 
 CLIENT_DIR = client_dir("android")
@@ -272,7 +273,7 @@ def _prepare(target: Target, plan: signing.Plan) -> tuple[dict[str, str], int]:
         {
             "app_name_xml": xml_text(app.name),
             "url_xml": xml_text(app.url),
-            "user_agent_suffix_xml": xml_text(app.user_agent_suffix),
+            "user_agent_suffix_xml": xml_text(user_agent(target)),
             "internal_hosts_xml": _string_array_items(app.internal_hosts),
             "external_hosts_xml": _string_array_items(app.external_hosts),
             **{f"{mode}_bars": "true" if is_light(app.colors[mode]["surface"]) else "false" for mode in COLOR_MODES},
