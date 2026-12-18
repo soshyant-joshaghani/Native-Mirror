@@ -29,8 +29,9 @@ import android.widget.FrameLayout;
  *
  * <p>What is here is only what a webview cannot do for itself: routing links that leave
  * the site out to the browser, bridging OS permissions for the camera and location,
- * running the file picker for {@code <input type=file>}, and showing something other than
- * a blank window when the network is gone.
+ * running the file picker for {@code <input type=file>}, showing something other than
+ * a blank window when the network is gone, and the secure channel to the page
+ * ({@link MirrorChannel}) with whatever extensions the build carries.
  */
 public final class MirrorActivity extends Activity {
 
@@ -41,12 +42,14 @@ public final class MirrorActivity extends Activity {
 
     private WebView web;
     private View progress;
+    private MirrorChannel channel;
 
     /** Set while the file picker is open, cleared when it returns. */
     private ValueCallback<Uri[]> fileCallback;
 
-    /** The page's camera/microphone request, held while the OS asks the user. */
+    /** The page's camera/microphone request, held while the OS asks the user, and what of it may be granted. */
     private PermissionRequest pendingWebPermission;
+    private String[] pendingWebResources;
 
     /** The page's geolocation request, held the same way. */
     private String pendingGeolocationOrigin;
@@ -88,6 +91,9 @@ public final class MirrorActivity extends Activity {
         web.setWebChromeClient(new MirrorChromeClient(this));
         web.addJavascriptInterface(new MirrorBridge(this), MirrorBridge.NAME);
         web.setDownloadListener((url, agent, disposition, mime, length) -> openOutside(url));
+
+        channel = new MirrorChannel(this, web, root);
+        channel.attachExtensions();
 
         if (state != null) {
             // A configuration change we did not declare, or a process restart: put the
@@ -153,8 +159,10 @@ public final class MirrorActivity extends Activity {
 
         final CookieManager cookies = CookieManager.getInstance();
         cookies.setAcceptCookie(true);
-        cookies.setAcceptThirdPartyCookies(view, true);
+        // The site's own cookies only: an embedded frame from elsewhere gets none.
+        cookies.setAcceptThirdPartyCookies(view, false);
 
+        // Only a dev build: a release has no inspector (ctrl refuses one that asks).
         if (MirrorConfig.devtools(this)) {
             WebView.setWebContentsDebuggingEnabled(true);
         }
@@ -186,6 +194,22 @@ public final class MirrorActivity extends Activity {
     /** The offline page's Try again button, and the push bridge, both land here. */
     void reload() {
         runOnUiThread(() -> load(MirrorConfig.url(this)));
+    }
+
+    /** MirrorBridge.connect(), from the JavaScript thread. */
+    void connectChannel() {
+        runOnUiThread(() -> {
+            if (channel != null) {
+                channel.offer();
+            }
+        });
+    }
+
+    /** A main-frame navigation started: the ports belonged to the document that is leaving. */
+    void pageStarted() {
+        if (channel != null) {
+            channel.closePorts();
+        }
     }
 
     private boolean isOffline() {
@@ -268,10 +292,14 @@ public final class MirrorActivity extends Activity {
         super.onResume();
         web.resumeTimers();
         web.onResume();
+        channel.onResume();
     }
 
     @Override
     protected void onDestroy() {
+        if (channel != null) {
+            channel.onDestroy();
+        }
         if (web != null) {
             web.destroy();
         }
@@ -317,30 +345,50 @@ public final class MirrorActivity extends Activity {
     }
 
     /**
-     * The page asked for the camera or the microphone. The app has to hold the matching OS
-     * permission before it can pass the grant on, so ask for it first if needed.
+     * The page asked for the camera or the microphone. Only the build's own origin gets them, and only those
+     * two: an embedded frame from elsewhere, or a request for anything else, is denied. The app has to hold the
+     * matching OS permission before it can pass the grant on, so ask for it first if needed.
      */
     void requestWebPermission(PermissionRequest request) {
+        if (!MirrorConfig.isBuildOrigin(this, request.getOrigin())) {
+            request.deny();
+            return;
+        }
+        final java.util.List<String> resources = new java.util.ArrayList<>();
         final java.util.List<String> needed = new java.util.ArrayList<>();
         for (String resource : request.getResources()) {
-            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)
-                    && !granted(Manifest.permission.CAMERA)) {
-                needed.add(Manifest.permission.CAMERA);
-            } else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)
-                    && !granted(Manifest.permission.RECORD_AUDIO)) {
-                needed.add(Manifest.permission.RECORD_AUDIO);
+            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) {
+                resources.add(resource);
+                if (!granted(Manifest.permission.CAMERA)) {
+                    needed.add(Manifest.permission.CAMERA);
+                }
+            } else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) {
+                resources.add(resource);
+                if (!granted(Manifest.permission.RECORD_AUDIO)) {
+                    needed.add(Manifest.permission.RECORD_AUDIO);
+                }
             }
         }
+        if (resources.isEmpty()) {
+            request.deny();
+            return;
+        }
         if (needed.isEmpty()) {
-            request.grant(request.getResources());
+            request.grant(resources.toArray(new String[0]));
             return;
         }
         pendingWebPermission = request;
+        pendingWebResources = resources.toArray(new String[0]);
         requestPermissions(needed.toArray(new String[0]), REQUEST_WEB_PERMISSION);
     }
 
+    /** The page asked for the location: the build's own origin only. */
     void requestGeolocation(String origin,
                             android.webkit.GeolocationPermissions.Callback callback) {
+        if (!MirrorConfig.isBuildOrigin(this, Uri.parse(origin))) {
+            callback.invoke(origin, false, false);
+            return;
+        }
         if (granted(Manifest.permission.ACCESS_FINE_LOCATION)
                 || granted(Manifest.permission.ACCESS_COARSE_LOCATION)) {
             callback.invoke(origin, true, false);
@@ -376,11 +424,12 @@ public final class MirrorActivity extends Activity {
 
         if (request == REQUEST_WEB_PERMISSION && pendingWebPermission != null) {
             if (allowed) {
-                pendingWebPermission.grant(pendingWebPermission.getResources());
+                pendingWebPermission.grant(pendingWebResources);
             } else {
                 pendingWebPermission.deny();
             }
             pendingWebPermission = null;
+            pendingWebResources = null;
             return;
         }
 

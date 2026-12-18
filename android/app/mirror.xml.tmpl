@@ -10,6 +10,9 @@
     <string name="mirror_host">{{host}}</string>
     <string name="mirror_scheme">{{scheme}}</string>
     <string name="mirror_user_agent_suffix">{{user_agent_suffix_xml}}</string>
+    <!-- What the channel's hello answers: the kit's version and the store this build was made for. -->
+    <string name="mirror_kit_version">{{kit_version}}</string>
+    <string name="mirror_store">{{store}}</string>
 
     <!-- Hosts that stay inside the app. The first is the site; the rest are allow_hosts. -->
     <string-array name="mirror_internal_hosts">
@@ -31,5 +34,7 @@
     <bool name="mirror_zoom">{{zoom}}</bool>
     <bool name="mirror_fullscreen">{{fullscreen}}</bool>
     <bool name="mirror_devtools">{{devtools}}</bool>
+    <!-- A dev build: http allowed, inspector on. Every release says false. -->
+    <bool name="mirror_dev">{{dev}}</bool>
     <bool name="mirror_push">{{push}}</bool>
 </resources>

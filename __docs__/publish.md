@@ -24,6 +24,32 @@ native-mirror-ctrl.bat publish myket --version 1.2.0 --version-code 10200 --bund
 The table is [`__ctrl__/static/stores.json`](../__ctrl__/static/stores.json). A platform this OS cannot build is named
 and skipped: iOS and macOS need a Mac, Linux needs Linux.
 
+## One copy, several sites
+
+A store entry may change the app for that store's builds, and add native code:
+
+```json
+"official-ir": {
+  "label": "herogram.ir",
+  "platforms": { "android": { "format": "apk", "key": "sideload" }, "windows": { "format": "exe" } },
+  "app": { "url": "https://example.ir", "deep_link_hosts": ["example.ir", "www.example.ir"] },
+  "extensions": true
+}
+```
+
+| Key | What |
+|---|---|
+| `label`, `platforms` | The store's name, and what it takes per platform: `format`, and the Android `key` |
+| `app` | Fields that replace `app.json`'s for this store's builds. A shallow merge: a field given here replaces the whole field. The same checks run as for `app.json` |
+| `extensions` | `true` compiles the copy's [extensions](./design.md#extensions) into this store's builds. Default `false`: a store build is the plain mirror and its `hello` offers no abilities |
+
+So one copy can mirror `example.ir` in Myket and `example.io` in Google Play, and give only its own direct builds
+an installer. `build` and `dev` take `--store <id>` to make one store's variant in the usual way (to try it
+before a `publish`); the banner names the store, and `MirrorStore/` in the user agent carries its id.
+
+`stores.json` belongs to the copy from the first `update` on: the kit's file is where it starts, and `update`
+never writes to it again. Remove the stores a copy does not publish to, and add its own.
+
 ## Signing
 
 Every mirror has its own keys and passwords, in its own `safe/` and `__ctrl__/.env` — see [signing.md](./signing.md).

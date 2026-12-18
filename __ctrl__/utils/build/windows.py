@@ -1,7 +1,9 @@
-"""The Windows client: cl.exe over one .cpp, linked against the static WebView2 loader.
+"""The Windows client: cl.exe over a few .cpp files, linked against the static WebView2 loader.
 
 No MSBuild, no .vcxproj, no NuGet client. ctrl loads the MSVC environment itself, unzips
-the WebView2 SDK into __ctrl__/.cache, renders the config header, and compiles.
+the WebView2 SDK into __ctrl__/.cache, renders the config header, and compiles: the window
+(mirror.cpp), the channel (mirror_channel.cpp, mirror_json.cpp), and for a store whose entry
+says so, the copy's extensions/windows/.
 """
 
 from __future__ import annotations
@@ -16,7 +18,18 @@ from lib.paths import CACHE
 from lib.render import c_string, render_file, xml_text
 from lib.shell import die, echo, run
 from lib.toolchain import msvc_env, webview2_paths, webview2_runtime_version, windows_sdk_tool
-from utils.build.common import Target, base_values, devtools_on, rendered, report, user_agent
+from utils.build.common import (
+    Target,
+    base_values,
+    devtools_on,
+    extension_config,
+    rendered,
+    report,
+    user_agent,
+)
+
+# The shell's own sources, beside mirror.cpp.
+SOURCES = ("mirror.cpp", "mirror_channel.cpp", "mirror_json.cpp")
 
 
 def _host_array(hosts: list[str]) -> str:
@@ -51,9 +64,32 @@ def _values(target: Target) -> dict[str, object]:
             "has_user_agent": 1 if user_agent(target) else 0,
             "user_agent_suffix": c_string(user_agent(target)),
             "version_commas": _version_commas(app.version),
+            "extension_config_c": c_string(extension_config(target)),
         }
     )
     return values
+
+
+def _extensions(target: Target, generated: Path) -> tuple[list[Path], list[str]]:
+    """Write mirror_extensions.cpp, which registers what this build carries; return the sources and libs."""
+    active = target.active_extensions()
+    declarations = "".join(f"void {item.manifest['register']}();\n" for item in active)
+    calls = "".join(f"    {item.manifest['register']}();\n" for item in active)
+    registry = generated / "mirror_extensions.cpp"
+    registry.write_text(
+        "// Written by native-mirror-ctrl for this build. Do not edit: it is overwritten and git-ignored.\n"
+        "// The extensions this build carries, from extensions/windows/ of this copy.\n\n"
+        f"{declarations}\nvoid MirrorRegisterExtensions() {{\n{calls}}}\n",
+        encoding="utf-8",
+    )
+    sources = [registry]
+    libs: list[str] = []
+    for item in active:
+        sources += item.sources()
+        libs += [lib for lib in item.manifest.get("libs", []) if lib not in libs]
+    if active:
+        echo(f"[windows] extensions: {', '.join(f'{item.name} {item.version}'.strip() for item in active)}")
+    return sources, libs
 
 
 def _rc_path(path: Path) -> str:
@@ -129,7 +165,7 @@ def _package_msix(target: Target, exe: Path, generated: Path, identity: dict[str
 
 
 def build(target: Target) -> Path:
-    target.check_format()
+    target.check()
     target.banner()
     # Before anything is compiled: a package without its identity cannot be made.
     identity = _msix_identity() if target.fmt == "msix" and not target.render_only else {}
@@ -162,6 +198,7 @@ def build(target: Target) -> Path:
 
     render_file(target.source / "mirror_config.h.tmpl", generated / "mirror_config.h", values)
     render_file(target.source / "mirror.rc.tmpl", generated / "mirror.rc", values)
+    extension_sources, extension_libs = _extensions(target, generated)
     if target.render_only:
         rendered(target)
         return generated
@@ -185,6 +222,7 @@ def build(target: Target) -> Path:
         "/D_UNICODE",
         f"/I{include}",
         f"/I{generated}",
+        f"/I{target.source}",   # mirror_extension.h, for the extensions
     ]
     if target.dev:
         # /MTd so the binary still stands alone, /Zi so a crash has a stack.
@@ -207,6 +245,7 @@ def build(target: Target) -> Path:
         "shlwapi.lib",
         "dwmapi.lib",
         "version.lib",
+        *extension_libs,
     ]
     link_flags += ["/DEBUG"] if target.dev else ["/OPT:REF", "/OPT:ICF", "/INCREMENTAL:NO"]
 
@@ -217,7 +256,8 @@ def build(target: Target) -> Path:
             f"/Fo{objects}\\",
             f"/Fd{objects}\\",
             f"/Fe{exe}",
-            str(target.source / "mirror.cpp"),
+            *(str(target.source / name) for name in SOURCES),
+            *(str(path) for path in extension_sources),
             str(resources),
             *link_flags,
         ],

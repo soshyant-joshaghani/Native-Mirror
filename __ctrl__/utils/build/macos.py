@@ -13,7 +13,17 @@ from lib import icons
 from lib.render import c_string, render_file, xml_text
 from lib.shell import capture, die, echo, run, which
 from lib.toolchain import clang_path, host_arch, macos_sdk_path, xcode_select
-from utils.build.common import Target, base_values, devtools_on, rendered, report, user_agent
+from utils.build.common import (
+    APPLE_SHARED,
+    Target,
+    apple_sources,
+    base_values,
+    devtools_on,
+    extension_config,
+    rendered,
+    report,
+    user_agent,
+)
 
 XCODE_HINT = "Install the command line tools:  xcode-select --install"
 
@@ -38,6 +48,7 @@ def _values(target: Target) -> dict[str, object]:
             "zoom": 1 if app.zoom else 0,
             "has_user_agent": 1 if user_agent(target) else 0,
             "user_agent_suffix": c_string(user_agent(target)),
+            "extension_config_c": c_string(extension_config(target)),
         }
     )
     return values
@@ -48,6 +59,7 @@ def _prepare(target: Target) -> Path:
     values = _values(target)
     render_file(target.source / "mirror_config.h.tmpl", generated / "mirror_config.h", values)
     render_file(target.source / "Info.plist.tmpl", generated / "Info.plist", values)
+    apple_sources(target, generated)
     icons.copy_tree(
         icons.ensure(
             "macos", target.app.icon, background=target.app.icon_background, app_id=target.app.id
@@ -69,7 +81,7 @@ def _icns(generated: Path) -> Path | None:
 
 
 def build(target: Target) -> Path:
-    target.check_format()
+    target.check()
     target.banner()
 
     generated = _prepare(target)
@@ -90,23 +102,26 @@ def build(target: Target) -> Path:
     resources.mkdir(parents=True, exist_ok=True)
 
     executable = binaries / target.app.product
+    sources, frameworks = apple_sources(target, generated)
     flags = [
         "-ObjC",
         "-fobjc-arc",
         "-fmodules",
         "-mmacosx-version-min=11.0",
         f"-I{generated}",
+        f"-I{APPLE_SHARED}",
         "-framework",
         "Cocoa",
         "-framework",
         "WebKit",
+        *(part for name in frameworks for part in ("-framework", name)),
     ]
     flags += ["-g", "-O0"] if target.dev else ["-O2", "-DNDEBUG"]
     # Universal where the SDK allows it, so one .app runs on Apple silicon and Intel.
     flags += ["-arch", "arm64", "-arch", "x86_64"] if not target.dev else ["-arch", host_arch()]
 
     run(
-        ["clang", *flags, str(target.source / "mirror.m"), "-o", str(executable)],
+        ["clang", *flags, str(target.source / "mirror.m"), *(str(path) for path in sources), "-o", str(executable)],
         cwd=target.source,
     )
     if not executable.is_file():

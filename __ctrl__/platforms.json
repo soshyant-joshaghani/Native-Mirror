@@ -38,7 +38,7 @@
       "hosts": ["linux"],
       "formats": ["bin"],
       "status": "untested",
-      "notes": "Needs libgtk-3-dev and libwebkit2gtk-4.1-dev. Written but never compiled: no Linux host in this project's loop."
+      "notes": "Needs libgtk-3-dev and libwebkit2gtk-4.1-dev. Compiled with gcc under WSL Ubuntu against WebKitGTK 2.52, never run. Its channel answers hello only, and it refuses extensions."
     },
     {
       "id": "macos",
@@ -51,7 +51,7 @@
       "hosts": ["macos"],
       "formats": ["app", "dmg"],
       "status": "untested",
-      "notes": "Needs Xcode command line tools. Built straight into a .app with clang, no Xcode project. Written but never compiled."
+      "notes": "Needs Xcode command line tools. Built straight into a .app with clang, no Xcode project. Written but never compiled, the shared/apple channel included."
     },
     {
       "id": "ios",
@@ -64,7 +64,7 @@
       "hosts": ["macos"],
       "formats": ["app", "ipa"],
       "status": "untested",
-      "notes": "Needs Xcode. ctrl generates a minimal .xcodeproj because xcodebuild requires one. Written but never compiled."
+      "notes": "Needs Xcode. Built with xcrun clang and actool, no Xcode project. Written but never compiled, the shared/apple channel included."
     }
   ]
 }

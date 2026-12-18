@@ -64,6 +64,8 @@ def _values(target: Target) -> dict[str, object]:
 
 
 def _prepare(target: Target) -> Path:
+    # Linux builds carry no extensions; this refuses a store build that asks for some it holds.
+    target.active_extensions()
     generated = target.fresh_generated()
     values = _values(target)
     render_file(target.source / "mirror_config.h.tmpl", generated / "mirror_config.h", values)
@@ -82,7 +84,7 @@ def _prepare(target: Target) -> Path:
 
 
 def build(target: Target) -> Path:
-    target.check_format()
+    target.check()
     target.banner()
 
     generated = _prepare(target)

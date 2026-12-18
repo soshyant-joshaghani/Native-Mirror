@@ -4,8 +4,8 @@
  *
  *   native-mirror-ctrl build linux <app-or-url>
  *
- * Every value comes from the app's entry in __ctrl__/apps.json (or from the URL on the
- * command line). Nothing is read at runtime: this is the whole configuration.
+ * Every value comes from __ctrl__/static/app.json, a store's entry in stores.json, or the
+ * command line. Nothing is read at runtime: this is the whole configuration.
  */
 
 #pragma once
@@ -16,6 +16,11 @@
 #define MIRROR_APP_NAME            "{{app_name_c}}"
 #define MIRROR_BUNDLE_ID           "{{bundle_id}}"
 #define MIRROR_VERSION             "{{version}}"
+#define MIRROR_VERSION_CODE        {{version_code}}
+
+/* What the channel's hello answers: the kit's version and the store this build was made for. */
+#define MIRROR_KIT_VERSION         "{{kit_version}}"
+#define MIRROR_STORE               "{{store}}"
 
 /* --- what it mirrors ----------------------------------------------------------------- */
 
@@ -42,6 +47,8 @@
 
 /* --- behaviour ----------------------------------------------------------------------- */
 
+/* A dev build: http allowed, inspector on. Every release is 0, and has neither. */
+#define MIRROR_DEV_BUILD           {{dev_build}}
 #define MIRROR_DEVTOOLS            {{devtools}}
 #define MIRROR_NOTIFICATIONS       {{notifications}}
 

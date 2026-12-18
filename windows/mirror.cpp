@@ -6,6 +6,9 @@
 //
 // Everything app-specific arrives through .generated/mirror_config.h, which ctrl renders
 // from mirror_config.h.tmpl before calling the compiler. There is no runtime config.
+//
+// The secure channel to the page, and the extensions a build may carry, are in
+// mirror_channel.cpp; this file only checks where a message comes from before passing it on.
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -30,6 +33,7 @@
 #include <vector>
 
 #include "WebView2.h"
+#include "mirror_channel.h"
 #include "mirror_config.h"
 
 using Microsoft::WRL::Callback;
@@ -96,7 +100,9 @@ bool HostMatches(const std::wstring& host, const wchar_t* rule) {
 }
 
 bool IsInternal(const std::wstring& url) {
-    if (!SchemeIs(url, L"http://") && !SchemeIs(url, L"https://")) return false;
+    // A release refuses cleartext: an http link, even to the site itself, goes to the browser.
+    const bool web = SchemeIs(url, L"https://") || (MIRROR_DEV_BUILD && SchemeIs(url, L"http://"));
+    if (!web) return false;
     const std::wstring host = HostOf(url);
     if (host.empty()) return false;
     for (const wchar_t* rule : kExternalHosts) {
@@ -371,6 +377,19 @@ void ApplySettings() {
         keys->put_AreBrowserAcceleratorKeysEnabled(TRUE);
     }
 
+#if defined(__ICoreWebView2Profile3_INTERFACE_DEFINED__)
+    // Third-party cookies: WebView2 has no switch that refuses them all, so the strict tracking
+    // prevention level is the nearest it offers. It blocks the cookies and storage of known trackers
+    // in frames from elsewhere; the site's own cookies are untouched.
+    ComPtr<ICoreWebView2_13> with_profile;
+    ComPtr<ICoreWebView2Profile> profile;
+    ComPtr<ICoreWebView2Profile3> tracking;
+    if (SUCCEEDED(g_webview.As(&with_profile)) && SUCCEEDED(with_profile->get_Profile(&profile)) &&
+        SUCCEEDED(profile.As(&tracking))) {
+        tracking->put_PreferredTrackingPreventionLevel(COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_STRICT);
+    }
+#endif
+
 #if MIRROR_HAS_USER_AGENT
     ComPtr<ICoreWebView2Settings2> agent;
     if (SUCCEEDED(settings.As(&agent)) && agent) {
@@ -444,15 +463,58 @@ void HookEvents() {
             .Get(),
         &token);
 
-    // The offline page's Try again button.
+    // A new document: answers the channel still owes the old one are dropped.
+    g_webview->add_ContentLoading(
+        Callback<ICoreWebView2ContentLoadingEventHandler>(
+            [](ICoreWebView2*, ICoreWebView2ContentLoadingEventArgs*) -> HRESULT {
+                mirror::channel::DocumentChanged();
+                return S_OK;
+            })
+            .Get(),
+        &token);
+
+    // window.chrome.webview.postMessage. This event is the top-level document's only: a frame's
+    // messages go to its own ICoreWebView2Frame, which the shell never listens to. Of those, the
+    // channel takes only the ones whose document is at the build's exact origin; the offline page,
+    // which has no origin, may only say "retry".
     g_webview->add_WebMessageReceived(
         Callback<ICoreWebView2WebMessageReceivedEventHandler>(
             [](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
+                LPWSTR raw_source = nullptr;
+                if (FAILED(args->get_Source(&raw_source)) || !raw_source) return S_OK;
+                const std::wstring source(raw_source);
+                CoTaskMemFree(raw_source);
+
                 LPWSTR raw = nullptr;
                 if (FAILED(args->TryGetWebMessageAsString(&raw)) || !raw) return S_OK;
                 const std::wstring message(raw);
                 CoTaskMemFree(raw);
-                if (message == L"retry") Navigate(MIRROR_URL_W);
+
+                if (mirror::channel::IsBuildOrigin(source)) {
+                    mirror::channel::Receive(message);
+                } else if (g_showing_offline && message == L"retry") {
+                    Navigate(MIRROR_URL_W);
+                }
+                return S_OK;
+            })
+            .Get(),
+        &token);
+
+    // The camera, the microphone, the location and the rest: only the build's own origin may
+    // ask, and WebView2 then asks the user. A frame from elsewhere is refused without a prompt.
+    g_webview->add_PermissionRequested(
+        Callback<ICoreWebView2PermissionRequestedEventHandler>(
+            [](ICoreWebView2*, ICoreWebView2PermissionRequestedEventArgs* args) -> HRESULT {
+                LPWSTR raw = nullptr;
+                if (FAILED(args->get_Uri(&raw)) || !raw) {
+                    args->put_State(COREWEBVIEW2_PERMISSION_STATE_DENY);
+                    return S_OK;
+                }
+                const std::wstring uri(raw);
+                CoTaskMemFree(raw);
+                if (!mirror::channel::IsBuildOrigin(uri)) {
+                    args->put_State(COREWEBVIEW2_PERMISSION_STATE_DENY);
+                }
                 return S_OK;
             })
             .Get(),
@@ -562,6 +624,7 @@ void CreateWebView(HWND window) {
                             g_controller->get_CoreWebView2(&g_webview);
                             if (!g_webview) return E_FAIL;
 
+                            mirror::channel::Attach(g_controller.Get(), g_webview.Get());
                             ApplyTheme(window);
                             ApplySettings();
                             HookEvents();
@@ -646,10 +709,15 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
 #endif
             break;
 
+        case mirror::channel::kPostedTask:
+            mirror::channel::RunPosted(lparam);
+            return 0;
+
         case WM_DESTROY:
 #if MIRROR_NOTIFICATIONS
             RemoveTrayIcon();
 #endif
+            mirror::channel::Detach();
             g_webview.Reset();
             g_controller.Reset();
             PostQuitMessage(0);
@@ -771,6 +839,8 @@ int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
 
     if (!restored) ApplyDefaultSize(g_window);
     ApplyTheme(g_window);
+    // The extensions this build carries register their ops before the page can ask for them.
+    mirror::channel::Start(g_window);
     if (!deep_link.empty()) g_pending_url = deep_link;
     CreateWebView(g_window);
 

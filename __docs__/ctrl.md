@@ -55,6 +55,7 @@ native-mirror-ctrl.bat build android https://staging.example.com
 | `--keep` | all | Do not wipe `.generated/` first |
 | `--name`, `--version`, `--version-code`, `--bundle-id` | all | Override one field for this run |
 | `--set KEY=VALUE` | all | Override any other field, repeatable |
+| `--store <id>` | all | Build one store's variant from [`stores.json`](./publish.md#one-copy-several-sites): its `app` fields, its extensions when it says `"extensions": true`, and its id in `hello` and the user agent. A release build still refuses `devtools` and any `http://` URL |
 | `--key <id>` | android | Which signing key: `sideload`, `play`, or `debug`. Default: the key `SIGN_KEY` names once it exists, else the debug key with a warning. See [signing.md](./signing.md) |
 | `--keystore`, `--key-alias`, `--keystore-pass` | android | A keystore file outright, instead of one from `safe/`. The password normally comes from `__ctrl__/.env` |
 | `--maven-mirror URL` | android | A Maven repository to try before Google's, repeatable. For machines that cannot reach `dl.google.com` |
@@ -68,6 +69,18 @@ about to be baked in, with no toolchain installed:
 native-mirror-ctrl.bat build ios --render
 type ios\.generated\Info.plist
 ```
+
+A release (`build`, `publish`) refuses `"devtools": true` and an `http://` URL, in `url` or in an extension's
+settings; `dev` allows both, for a server on this machine.
+
+## publish
+
+```text
+publish <store> [url] [options]
+```
+
+Builds what one store takes, with that store's `app` fields and extensions, into
+`dist/<app>/<store>/<platform>/`. See [publish.md](./publish.md).
 
 ## app
 
@@ -150,6 +163,8 @@ and replaces everything **except** what is yours:
 | `__ctrl__/static/app.json`, `icon.png` | the two files that make this copy *your* app |
 | `__ctrl__/static/icons/` | derived from your icon |
 | `__ctrl__/static/signers.json` | the fingerprints of *your* signing keys |
+| `__ctrl__/static/stores.json` | *your* stores, and how each one's build differs |
+| `extensions/` | *your* native code (the installer kit, say): never read, written or deleted |
 | `__ctrl__/.env` | your signing passwords — `.env.example` is the kit's copy |
 | `dist/` | your artifacts |
 | `safe/` | keystores and certificates — never worth the risk |
@@ -198,6 +213,8 @@ Build output only. Sources, `app.json` and `icon.png` are never touched.
 | `__ctrl__/static/app.json` | the app | **yes** |
 | `__ctrl__/static/icon.png` | your icon | **yes** |
 | `__ctrl__/static/signers.json` | the public fingerprints of your signing keys | **yes** |
+| `__ctrl__/static/stores.json` | the stores, and each one's `app` fields and extensions | **yes** |
+| `extensions/<platform>/` | the copy's own native code, if any | **yes** |
 | `__ctrl__/static/icons/` | derived per-platform icons | no |
 | `__ctrl__/.env` | signing passwords and certificate fields | no |
 | `__ctrl__/.env.example` | every key in that file, explained | **yes** |

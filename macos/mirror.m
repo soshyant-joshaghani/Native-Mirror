@@ -8,7 +8,8 @@
  * project, no SwiftPM manifest, no toolchain pinning.
  *
  * Everything app-specific arrives through .generated/mirror_config.h, which ctrl renders
- * before calling the compiler.
+ * before calling the compiler. The secure channel to the page, and the extensions a build may
+ * carry, are in shared/apple/mirror_channel.m.
  *
  * STATUS: untested. Written against the documented AppKit and WebKit APIs but never
  * compiled — this project is developed on Windows. If it builds and runs, move macos to
@@ -18,6 +19,7 @@
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 
+#import "mirror_channel.h"
 #include "mirror_config.h"
 
 static NSString *const kScriptHandler = @"mirror";
@@ -69,8 +71,9 @@ static BOOL IsInternal(NSURL *url) {
     if (url == nil) {
         return NO;
     }
+    /* A release refuses cleartext: an http link, even to the site itself, goes to the browser. */
     NSString *scheme = [url.scheme lowercaseString];
-    if (![scheme isEqualToString:@"http"] && ![scheme isEqualToString:@"https"]) {
+    if (![scheme isEqualToString:@"https"] && !(MIRROR_DEV_BUILD && [scheme isEqualToString:@"http"])) {
         return NO;
     }
     NSString *host = [url.host lowercaseString];
@@ -108,6 +111,7 @@ static void OpenOutside(NSURL *url) {
                                       WKScriptMessageHandler>
 @property(nonatomic, strong) NSWindow *window;
 @property(nonatomic, strong) WKWebView *web;
+@property(nonatomic, strong) MirrorChannel *channel;
 @property(nonatomic, assign) BOOL showingOffline;
 @end
 
@@ -139,6 +143,7 @@ static void OpenOutside(NSURL *url) {
     configuration.websiteDataStore = [WKWebsiteDataStore defaultDataStore];
     configuration.userContentController = [[WKUserContentController alloc] init];
     [configuration.userContentController addScriptMessageHandler:self name:kScriptHandler];
+    self.channel = [[MirrorChannel alloc] initWithConfiguration:configuration];
     configuration.suppressesIncrementalRendering = NO;
 #if MIRROR_HAS_USER_AGENT
     configuration.applicationNameForUserAgent = @MIRROR_USER_AGENT_SUFFIX;
@@ -147,6 +152,7 @@ static void OpenOutside(NSURL *url) {
     self.web = [[WKWebView alloc] initWithFrame:frame configuration:configuration];
     self.web.navigationDelegate = self;
     self.web.UIDelegate = self;
+    self.channel.web = self.web;
     if (@available(macOS 12.0, *)) {
         self.web.underPageBackgroundColor =
             MirrorDynamic(MIRROR_LIGHT_BACKGROUND, MIRROR_DARK_BACKGROUND);
@@ -224,6 +230,11 @@ static void OpenOutside(NSURL *url) {
     OpenOutside(url);
 }
 
+/* A new document: answers the channel still owes the old one are dropped. */
+- (void)webView:(WKWebView *)webView didCommitNavigation:(WKNavigation *)navigation {
+    [self.channel documentChanged];
+}
+
 - (void)webView:(WKWebView *)webView
     didFailProvisionalNavigation:(WKNavigation *)navigation
                        withError:(NSError *)error {
@@ -260,7 +271,7 @@ static void OpenOutside(NSURL *url) {
 /* The offline page's Try again button. */
 - (void)userContentController:(WKUserContentController *)controller
       didReceiveScriptMessage:(WKScriptMessage *)message {
-    if ([message.body isKindOfClass:[NSString class]] &&
+    if (self.showingOffline && [message.body isKindOfClass:[NSString class]] &&
         [(NSString *)message.body isEqualToString:@"retry"]) {
         [self navigate:[NSURL URLWithString:@MIRROR_URL]];
     }
@@ -319,10 +330,10 @@ static void OpenOutside(NSURL *url) {
                                       type:(WKMediaCaptureType)type
                            decisionHandler:
                                (void (^)(WKPermissionDecision))decide {
-    /* Prompt, on our own origin only. macOS then shows its own camera/microphone
-       permission sheet the first time, using the usage strings in Info.plist. */
-    decide(IsInternal(frame.request.URL) ? WKPermissionDecisionPrompt
-                                         : WKPermissionDecisionDeny);
+    /* Prompt, for the build's exact origin only; a frame from elsewhere is refused. macOS then
+       shows its own camera/microphone sheet the first time, using the usage strings in Info.plist. */
+    decide(MirrorIsBuildSecurityOrigin(origin) ? WKPermissionDecisionPrompt
+                                               : WKPermissionDecisionDeny);
 }
 
 /* --- the menu bar ------------------------------------------------------------------- */

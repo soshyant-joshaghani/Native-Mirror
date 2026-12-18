@@ -15,7 +15,8 @@ native-mirror-ctrl.bat doctor android    # one platform, with fixes for what is 
 
 ## `windows` — Win32 + WebView2
 
-`windows/mirror.cpp`, C++17, ~1 source file. `CreateWindowEx` makes the window;
+`windows/mirror.cpp`, C++17, plus the channel (`mirror_channel.cpp`) and a small JSON reader and writer
+(`mirror_json.cpp`). `CreateWindowEx` makes the window;
 `CreateCoreWebView2EnvironmentWithOptions` fills it with the Edge WebView2 that ships in
 Windows 10 1803+ and every Windows 11.
 
@@ -27,7 +28,7 @@ Visual Studio* with the C++ workload. ctrl finds them through `vswhere` and load
 NuGet package is a zip, so there is no NuGet client involved. It links
 `WebView2LoaderStatic.lib`, so the `.exe` is standalone: no loader DLL beside it.
 
-**Produces:** `dist/<app>/windows/<Name>.exe`, around 250 KB, plus a `.pdb` in `dev`.
+**Produces:** `dist/<app>/windows/<Name>.exe`, around 310 KB, plus a `.pdb` in `dev`.
 No installer. One file, double-clickable, copyable.
 
 **Notes**
@@ -38,13 +39,19 @@ No installer. One file, double-clickable, copyable.
 - The profile (cookies, storage, service workers) lives in
   `%LOCALAPPDATA%\<app-id>\WebView2`.
 - Window geometry is remembered in `HKCU\Software\<app-id>`.
+- Third-party cookies: WebView2 has no switch that refuses them all. The shell sets tracking prevention to
+  strict, the nearest it offers, which blocks known trackers' cookies and storage in other sites' frames; other
+  third-party cookies still work. Camera, microphone and
+  location are only ever offered to the build's own origin; any other origin's request is denied without a
+  prompt.
+- Common Controls 6 is in the manifest, so an extension can use `TaskDialog`.
 
 ---
 
 ## `android` — Activity + WebView
 
-`android/app/src/main/java/app/nativemirror/shell/`, Java 17, four classes. One
-`Activity`, one `WebView`, a `WebViewClient` and a `WebChromeClient`.
+`android/app/src/main/java/app/nativemirror/shell/`, Java 17. One `Activity`, one `WebView`, a
+`WebViewClient`, a `WebChromeClient`, and the [channel](./design.md#the-channel) with its extension interfaces.
 
 **No AndroidX. No Kotlin. No Compose.** The only dependency is the Android framework
 itself, which is why the APK is tens of kilobytes rather than megabytes. The theme is
@@ -68,7 +75,7 @@ keystore with a loud warning while there is no key. An APK then goes through
 [signing.md](./signing.md). `dev` installs the debug build to the attached device or
 running emulator over `adb` and streams its log.
 
-A release APK measures **61 KB**: 23 entries, one 12 KB `classes.dex`, no `.so`, and
+A release APK measures **67 KB**: 25 entries, one 21 KB `classes.dex`, no `.so`, and
 nothing named `androidx` or `kotlin` inside it.
 
 **Notes**
@@ -85,6 +92,9 @@ nothing named `androidx` or `kotlin` inside it.
   the user is prompted at the moment the page asks — but the permissions do appear on the
   Play listing. Drop the ones your site never uses from
   [`AndroidManifest.xml.tmpl`](../android/app/AndroidManifest.xml.tmpl).
+- `allowBackup="false"`, and data-extraction rules that exclude everything: neither a cloud backup nor a
+  device-to-device transfer carries the app's cookies or storage. Third-party cookies are off. Camera, microphone
+  and location are granted to the build's own origin only.
 - **Google's Maven repository is not served everywhere.** Where `dl.google.com` answers
   404 for every path, the build fails with
   `plugin [id: 'com.android.application', version: …] was not found` — which looks like a
@@ -138,9 +148,12 @@ ctrl prefers `webkit2gtk-4.1` and falls back to `webkit2gtk-4.0` on older distri
 **Produces:** `dist/<app>/linux/<app-id>` — one ELF binary, plus a `.desktop` file and
 the icon sizes for `~/.local/share/icons`, so it can be installed by copy.
 
-**Status: `untested`.** Written, never compiled — there is no Linux host in this
-project's development loop. Expect to fix a pkg-config name or a signal signature on
-first build, and move it to `ready` in `platforms.json` when it runs.
+**Status: `untested`.** Compiled with gcc on Ubuntu under WSL against WebKitGTK 2.52 (`-Wall -Wextra`, no
+warnings, a 43 KB binary), never run. Move it to `ready` in `platforms.json` once someone launches it.
+
+Third-party cookies are off and a permission request (camera, microphone, location) is refused unless the view
+shows the build's origin. The [channel](./design.md#the-channel) answers `hello` only: WebKitGTK hands the message
+handler to every frame without saying which one sent a message, so a Linux build refuses to carry extensions.
 
 ---
 
@@ -155,15 +168,14 @@ local use; `--codesign "Developer ID Application: …"` signs and `--notarize` s
 
 **Produces:** `dist/<app>/macos/<Name>.app`, and a `.dmg` with `--format dmg`.
 
-**Status: `untested`.** Written, never compiled.
+**Status: `untested`.** Written, never compiled. That includes the channel and extension support in
+`shared/apple/`, which macOS and iOS share.
 
 ---
 
 ## `ios` — UIViewController + WKWebView
 
-`ios/mirror.m`, Objective-C, same shape as macOS over UIKit. This is the one platform
-that cannot avoid a project file: `xcodebuild` needs one, so ctrl generates a minimal
-`.xcodeproj` into `ios/.generated/` from the app config.
+`ios/mirror.m`, Objective-C, same shape as macOS over UIKit.
 
 **Needs:** a Mac with Xcode. A booted simulator for `dev`; a signing identity and team id
 for a device or the App Store.
@@ -177,4 +189,4 @@ bundle, signed with `codesign` and zipped under `Payload/`.
 `--format ipa` and `--team <id>`. Put a `.mobileprovision` in `ios/profiles/` and ctrl
 embeds it.
 
-**Status: `untested`.** Written, never compiled.
+**Status: `untested`.** Written, never compiled, the `shared/apple/` channel included.

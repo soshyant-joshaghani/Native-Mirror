@@ -54,14 +54,14 @@ Only `url` is truly required; everything else has a default, and `setup` fills t
 | Field | Type | Default | What it does |
 |-------|------|---------|--------------|
 | `id` | slug | first label of the host | Names `dist/<id>/`, the profile directory, the Windows registry key, the Linux desktop entry |
-| `url` | URL | — | What the app opens. The one thing baked into the binary |
+| `url` | URL | — | What the app opens. The one thing baked into the binary. Its origin (scheme, host, port) is the only one the [channel](./design.md#the-channel) answers and the only one offered camera, microphone and location. A release must be `https://` |
 | `name` | string | from the host | Window title, launcher label, `CFBundleDisplayName` |
 | `bundle_id` | reverse-DNS | host reversed + `.mirror` | `applicationId`, `CFBundleIdentifier` |
 | `version` | semver | `0.1.0` | `versionName`, `CFBundleShortVersionString`, the `.exe` version resource |
 | `version_code` | int | `1` | Android `versionCode`, iOS `CFBundleVersion`. Raise it for every store upload |
 | `colors` | object | below | The app's colours in light and in dark mode — see [Colours](#colours) |
 | `scheme` | slug | `id` | Custom URL scheme. On Windows this *is* the deep link |
-| `user_agent_suffix` | string | `<Name>Mirror/<version>` | Appended to the webview's UA so your server can tell the app from the browser, followed by two products the build adds itself: `MirrorStore/<store>` (the `publish` store id such as `myket`, or `direct` for any other build) and `MirrorPlatform/<platform>` (`android`, `windows`, ...). A site reads them to show a Myket page in Myket and a different one in Steam. `""` leaves the UA alone and adds nothing |
+| `user_agent_suffix` | string | `<Name>Mirror/<version>` | Appended to the webview's UA so your server can tell the app from the browser, followed by two products the build adds itself: `MirrorStore/<store>` (the store id such as `myket`, from `publish <store>` or `--store <store>`, or `direct` for a build made for no store) and `MirrorPlatform/<platform>` (`android`, `windows`, ...). A site reads them to show a Myket page in Myket and a different one in Steam. `""` leaves the UA alone and adds nothing |
 | `deep_link_hosts` | list | the host, and its `www.` | Hosts whose `https://` links should open the app. Needs a file on your server — see [features.md](./features.md#deep-links) |
 | `allow_hosts` | list | `[]` | Extra hosts that stay **inside** the app |
 | `external_hosts` | list | `[]` | Hosts always pushed **out** to the browser, even on your own domain. Beats `allow_hosts` |
@@ -70,8 +70,9 @@ Only `url` is truly required; everything else has a default, and `setup` fills t
 | `fullscreen` | bool | `false` | Mobile: hide the status bar. Desktop: ignored |
 | `zoom` | bool | `false` | Pinch-zoom on mobile, `Ctrl` + wheel on desktop |
 | `context_menu` | bool | `false` | Desktop right-click menu. Off makes the window feel like an app rather than a page |
-| `devtools` | bool | `false` | `F12` / the inspector. Always on in `dev` regardless |
+| `devtools` | bool | `false` | `F12` / the inspector. Always on in `dev` regardless; a release build refuses `true` |
 | `window` | object | below | Desktop window geometry, in logical units |
+| *an extension's key* | object | — | The settings of an [extension](./design.md#extensions) this copy carries, under the key its manifest names in `config` (the installer kit reads `installer`). Usually set per store, in `stores.json`, rather than here. A release refuses any `http://` URL in it |
 
 ```jsonc
 "window": {
@@ -80,6 +81,14 @@ Only `url` is truly required; everything else has a default, and `setup` fills t
   "remember": true                  // restore size and position on next launch
 }
 ```
+
+## Per store
+
+A store's build can differ from `app.json`: its entry in [`stores.json`](../__ctrl__/static/stores.json) may carry
+an `"app": {...}` whose fields replace `app.json`'s for that store's builds (a shallow merge: a field given there
+replaces the whole field, `colors` or `window` included), and `"extensions": true` to compile in the copy's
+extensions. `publish <store>` uses both, and so do `build` and `dev` with `--store <store>`. See
+[publish.md](./publish.md#one-copy-several-sites).
 
 ## Telling the builds apart
 

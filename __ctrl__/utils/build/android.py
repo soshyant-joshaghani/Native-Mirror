@@ -1,7 +1,8 @@
-"""The Android client: Gradle over four Java files, with no dependencies at all.
+"""The Android client: Gradle over a handful of Java files, with no dependencies at all.
 
 ctrl renders the manifest and the resources, writes mirror.properties for build.gradle.kts
-to read, and calls gradlew. The Java package never changes, so no sources are generated.
+to read, and calls gradlew. The Java package never changes, so the one generated source is
+MirrorExtensions: the extensions a store's build carries (extensions/android/), or none.
 """
 
 from __future__ import annotations
@@ -40,7 +41,9 @@ from lib.toolchain import (
 from utils.build.common import (
     Target,
     base_values,
+    cleartext_allowed,
     devtools_on,
+    extension_config,
     offline_page,
     rendered,
     report,
@@ -125,6 +128,60 @@ def _push_manifest(enabled: bool) -> str:
             android:resource="@color/mirror_primary" />"""
 
 
+def _extension_registry(target: Target, generated: Path) -> list[str]:
+    """Write MirrorExtensions.java and return the source folders the extensions' Java lives in."""
+    active = target.active_extensions()
+    creates = ",\n".join(f"                new {item.manifest['class']}()" for item in active)
+    body = f"new MirrorExtension[]{{\n{creates}\n        }}" if active else "new MirrorExtension[0]"
+    folder = generated / "java" / "app" / "nativemirror" / "shell"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "MirrorExtensions.java").write_text(
+        "// Written by native-mirror-ctrl for this build. Do not edit: it is overwritten and git-ignored.\n"
+        "package app.nativemirror.shell;\n\n"
+        "/** The extensions this build carries, from extensions/android/ of this copy. */\n"
+        "final class MirrorExtensions {\n\n"
+        "    private MirrorExtensions() {\n    }\n\n"
+        "    static MirrorExtension[] create() {\n"
+        f"        return {body};\n"
+        "    }\n}\n",
+        encoding="utf-8",
+    )
+    sources: list[str] = []
+    for item in active:
+        java = (item.folder / item.manifest.get("java", "java")).resolve()
+        if not java.is_dir():
+            raise die(f"{item.where}: no Java sources at {java}")
+        if java.as_posix() not in sources:
+            sources.append(java.as_posix())
+    if active:
+        echo(f"[android] extensions: {', '.join(f'{item.name} {item.version}'.strip() for item in active)}")
+    return sources
+
+
+def _extension_manifest(target: Target) -> tuple[str, str, str]:
+    """The permissions, the <manifest> parts (such as <queries>) and the <application> parts the extensions add."""
+    active = target.active_extensions()
+    permissions: list[str] = []
+    for item in active:
+        for name in item.manifest.get("permissions", []):
+            if name not in permissions:
+                permissions.append(name)
+    permission_xml = "\n".join(
+        f'    <uses-permission android:name="{xml_text(name)}" />' for name in permissions
+    ) or "    <!-- no extensions in this build -->"
+
+    def fragments(key: str) -> list[str]:
+        return [
+            (item.folder / item.manifest[key]).read_text(encoding="utf-8").rstrip()
+            for item in active
+            if item.manifest.get(key)
+        ]
+
+    manifest_xml = "\n".join(fragments("manifest")) or "    <!-- no extension manifest entries in this build -->"
+    application_xml = "\n".join(fragments("application")) or "        <!-- no extension components in this build -->"
+    return permission_xml, manifest_xml, application_xml
+
+
 def _string_array_items(hosts: list[str]) -> str:
     if not hosts:
         return "        <!-- none -->"
@@ -198,7 +255,9 @@ def _firebase_resources(target: Target, generated: Path) -> None:
     echo(f"[android] Firebase values from {source}")
 
 
-def _properties(target: Target, compile_sdk: int, plan: signing.Plan) -> dict[str, str]:
+def _properties(
+    target: Target, compile_sdk: int, plan: signing.Plan, extension_sources: list[str]
+) -> dict[str, str]:
     app = target.app
     out = {
         "applicationId": app.bundle_id,
@@ -207,6 +266,7 @@ def _properties(target: Target, compile_sdk: int, plan: signing.Plan) -> dict[st
         "compileSdk": str(compile_sdk),
         "targetSdk": str(android_target_sdk(compile_sdk)),
         "push": "true" if app.push else "false",
+        "extensionSources": ";".join(extension_sources),
     }
     if not plan.is_debug:
         # A release signing config exists only when there is a real key to put in it.
@@ -269,6 +329,7 @@ def _prepare(target: Target, plan: signing.Plan) -> tuple[dict[str, str], int]:
     app = target.app
 
     values = base_values(target)
+    permission_xml, manifest_xml, application_xml = _extension_manifest(target)
     values.update(
         {
             "app_name_xml": xml_text(app.name),
@@ -280,8 +341,14 @@ def _prepare(target: Target, plan: signing.Plan) -> tuple[dict[str, str], int]:
             "zoom": "true" if app.zoom else "false",
             "fullscreen": "true" if app.fullscreen else "false",
             "devtools": "true" if devtools_on(target) else "false",
+            "dev": "true" if target.dev else "false",
+            "kit_version": xml_text(str(values["kit_version"])),
+            "store": xml_text(str(values["store"])),
             "push": "true" if app.push else "false",
-            "cleartext": "true" if app.url.startswith("http://") else "false",
+            "cleartext": "true" if cleartext_allowed(target) else "false",
+            "extension_permissions": permission_xml,
+            "extension_manifest": manifest_xml,
+            "extension_application": application_xml,
             "orientation": ORIENTATION[app.orientation],
             "deep_link_filters": _deep_link_filters(app.deep_link_hosts),
             "push_manifest": _push_manifest(app.push),
@@ -299,6 +366,8 @@ def _prepare(target: Target, plan: signing.Plan) -> tuple[dict[str, str], int]:
     assets = generated / "assets"
     assets.mkdir(parents=True, exist_ok=True)
     (assets / "offline.html").write_text(offline_page(app), encoding="utf-8")
+    (assets / "extensions.json").write_text(extension_config(target), encoding="utf-8")
+    extension_sources = _extension_registry(target, generated)
 
     # res/mipmap-*, the adaptive layers and the notification silhouette.
     icons.copy_tree(
@@ -308,7 +377,7 @@ def _prepare(target: Target, plan: signing.Plan) -> tuple[dict[str, str], int]:
     if app.push:
         _firebase_resources(target, generated)
 
-    _write_properties(generated, _properties(target, compile_sdk, plan))
+    _write_properties(generated, _properties(target, compile_sdk, plan, extension_sources))
     return env, compile_sdk
 
 
@@ -447,7 +516,7 @@ def _plan(target: Target) -> signing.Plan:
 
 
 def build(target: Target) -> Path:
-    target.check_format()
+    target.check()
     target.banner()
 
     plan = _plan(target)

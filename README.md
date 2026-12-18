@@ -14,7 +14,8 @@ native-mirror/
 │   └── .env             signing passwords, from .env.example (never committed)
 ├── __docs__/            design, app config, platform notes, signing, feature matrix
 ├── safe/                the signing keystores (git ignores it)
-├── shared/              the offline page, used by all five clients
+├── shared/              the offline page, used by all five clients; apple/ is the macOS and iOS channel
+├── extensions/          your own native code, if any (update never touches it)
 ├── windows/             Win32 + WebView2          (C++)
 ├── android/             Activity + WebView        (Java)
 ├── linux/               GTK3 + WebKitGTK          (C)
@@ -92,8 +93,8 @@ __ctrl__\native-mirror-ctrl.bat update --check     what would change
 __ctrl__\native-mirror-ctrl.bat update             do it
 ```
 
-`static/app.json` and `static/icon.png` are yours: an update never writes to them. Nor
-does it touch `dist/`, `safe/`, or anything generated. A kit file you edited yourself
+`static/app.json`, `static/icon.png`, `static/signers.json` and `static/stores.json` are yours: an update
+never writes to them. Nor does it touch `extensions/`, `dist/`, `safe/`, or anything generated. A kit file you edited yourself
 stops the update until you pass `--force`, and whatever gets replaced is copied into
 `__ctrl__/.update-backup/` first. The version a copy is on is recorded in
 `kit.lock.json`, which is worth committing.
@@ -104,15 +105,32 @@ No git needed: GitHub serves any branch or tag as a tarball, which is all `updat
 
 | Platform | Window | Webview | Language | Built with | Artifact |
 |----------|--------|---------|----------|-----------|----------|
-| `windows` | Win32 `CreateWindowEx` | WebView2 (Edge) | C++17 | MSVC `cl.exe` | `.exe`, ~216 KB |
-| `android` | one `Activity` | `android.webkit.WebView` | Java 17 | Gradle + AGP | `.apk` ~61 KB / `.aab` |
+| `windows` | Win32 `CreateWindowEx` | WebView2 (Edge) | C++17 | MSVC `cl.exe` | `.exe`, ~306 KB |
+| `android` | one `Activity` | `android.webkit.WebView` | Java 17 | Gradle + AGP | `.apk` ~67 KB / `.aab` |
 | `linux` | GTK3 `GtkWindow` | WebKitGTK 4.1 | C11 | gcc + pkg-config | ELF binary |
 | `macos` | `NSWindow` | `WKWebView` | Objective-C | clang | `.app`, `.dmg` |
 | `ios` | `UIViewController` | `WKWebView` | Objective-C | clang + codesign | `.app`, `.ipa` |
 
 No client links a UI toolkit beyond the OS itself. The Android client pulls in **no
-AndroidX and no Kotlin** unless you turn push on — the release APK is 61 KB with one
-12 KB `classes.dex` and no native libraries.
+AndroidX and no Kotlin** unless you turn push on — the release APK is 67 KB with one
+21 KB `classes.dex` and no native libraries.
+
+## Native code of your own
+
+The page can ask the shell for things a webview cannot do, over a small JSON [channel](./__docs__/design.md#the-channel)
+that only the main frame at the build's own origin can use. The kit answers `hello` itself; anything more comes
+from an [extension](./__docs__/design.md#extensions) a copy puts in `extensions/<platform>/` — the
+[installer kit](https://github.com/soshyant-joshaghani/Native-Mirror-Installer) is one — and it is compiled only
+into the stores whose [`stores.json`](./__docs__/publish.md#one-copy-several-sites) entry says
+`"extensions": true`. A store entry can also change `app.json` fields for its own builds (`"app": {...}`), so one
+copy can mirror a different domain per store.
+
+Windows and Android carry the channel and extensions, run-tested. Linux answers `hello` only and refuses
+extensions. macOS and iOS have it written and never compiled.
+
+A release refuses `"devtools": true` and any `http://` URL. Android keeps the app's data out of every backup,
+every client keeps camera, microphone and location to the build's own origin, and third-party cookies are off
+(on Windows, as far as WebView2 allows: known trackers only).
 
 ## Where to read next
 

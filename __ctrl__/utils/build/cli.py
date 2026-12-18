@@ -11,7 +11,8 @@ usually — without touching the configuration.
 `build` produces an artifact in dist/. `dev` does the same with the inspector on, then
 launches it — on the device, the emulator, the simulator, or this desktop. `publish`
 builds what one store takes (static/stores.json): its format, signed with its key, in a
-folder of its own.
+folder of its own, with the store entry's `app` fields and, when it says so, the copy's
+extensions/. `build --store` and `dev --store` build a store's variant in the usual format.
 """
 
 from __future__ import annotations
@@ -67,6 +68,13 @@ def _add_shared(parser: argparse.ArgumentParser, *, dev: bool) -> None:
         ),
     )
     signing.add_argument("--device", help="Android serial, or iOS simulator/device name")
+    parser.add_argument(
+        "--store",
+        help=(
+            "build this store's variant (stores.json): its `app` fields, its extensions, its MirrorStore id; "
+            "the format and key stay this command's"
+        ),
+    )
 
 
 def _add_url(parser: argparse.ArgumentParser) -> None:
@@ -139,7 +147,7 @@ def _overrides(args: argparse.Namespace) -> dict:
 
 def _make_target(
     app: App, platform: dict, args: argparse.Namespace, *, dev: bool,
-    fmt: str | None = None, key: str | None = None, store: str = "",
+    fmt: str | None = None, key: str | None = None, store: str = "", extensions: bool = False,
 ) -> Target:
     fmt = fmt or getattr(args, "fmt", None) or platform["formats"][0]
     return Target(
@@ -159,7 +167,15 @@ def _make_target(
         url_override=bool(args.url),
         render_only=getattr(args, "render", False),
         store=store,
+        extensions=extensions,
     )
+
+
+def _store_variant(args: argparse.Namespace) -> tuple[str, dict]:
+    """(store id, entry) for `--store`, or ("", {}) for a plain build."""
+    if not getattr(args, "store", None):
+        return "", {}
+    return get_store(args.store)
 
 
 def _platforms_for(args: argparse.Namespace, *, dev: bool) -> list[dict]:
@@ -174,7 +190,8 @@ def _platforms_for(args: argparse.Namespace, *, dev: bool) -> list[dict]:
 
 
 def cmd_build(args: argparse.Namespace) -> int:
-    app = resolve_app(args.url, _overrides(args))
+    store_id, store = _store_variant(args)
+    app = resolve_app(args.url, _overrides(args), store.get("app"))
     platforms = _platforms_for(args, dev=False)
     failures: list[str] = []
 
@@ -185,7 +202,9 @@ def cmd_build(args: argparse.Namespace) -> int:
         # how you read what a macOS or iOS build would bake in without owning a Mac.
         if not args.render:
             require_buildable(platform, "build")
-        target = _make_target(app, platform, args, dev=False)
+        target = _make_target(
+            app, platform, args, dev=False, store=store_id, extensions=store.get("extensions", False)
+        )
         try:
             MODULES[platform["id"]].build(target)
         except SystemExit as exc:
@@ -203,10 +222,14 @@ def cmd_build(args: argparse.Namespace) -> int:
 
 
 def cmd_dev(args: argparse.Namespace) -> int:
-    app = resolve_app(args.url, _overrides(args))
+    store_id, store = _store_variant(args)
+    app = resolve_app(args.url, _overrides(args), store.get("app"))
     platform = _platforms_for(args, dev=True)[0]
     require_buildable(platform, "run")
-    MODULES[platform["id"]].dev(_make_target(app, platform, args, dev=True))
+    target = _make_target(
+        app, platform, args, dev=True, store=store_id, extensions=store.get("extensions", False)
+    )
+    MODULES[platform["id"]].dev(target)
     return 0
 
 
@@ -216,7 +239,7 @@ def cmd_publish(args: argparse.Namespace) -> int:
     for name in wanted:
         if name not in store["platforms"]:
             raise die(f"{store['label']} takes no {name} build. It takes: {', '.join(store['platforms'])}")
-    app = resolve_app(args.url, _overrides(args))
+    app = resolve_app(args.url, _overrides(args), store.get("app"))
 
     platforms = []
     for name in wanted:
@@ -236,7 +259,10 @@ def cmd_publish(args: argparse.Namespace) -> int:
         if platform["id"] == "android":
             # A store upload is never signed with the debug key by accident.
             key = "debug" if args.debug_key else entry["key"]
-        target = _make_target(app, platform, args, dev=False, fmt=entry["format"], key=key, store=store_id)
+        target = _make_target(
+            app, platform, args, dev=False, fmt=entry["format"], key=key, store=store_id,
+            extensions=store.get("extensions", False),
+        )
         MODULES[platform["id"]].build(target)
     return 0
 

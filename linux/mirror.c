@@ -7,6 +7,13 @@
  * Everything app-specific arrives through .generated/mirror_config.h, which ctrl renders
  * before calling the compiler. There is no runtime config.
  *
+ * The secure channel (CONTRACT.md of the installer kit, section 1): the page sends JSON texts with
+ * window.webkit.messageHandlers.nativeMirror.postMessage(text) and hears answers and events through
+ * window.__nativeMirror.receive(text), which it defines. WebKitGTK hands a page's frames the same
+ * message handler and does not say which frame wrote, so this client answers only `hello` and no
+ * extension is built in (ctrl refuses one): the check here is that the view shows the build's
+ * exact origin, and answers go to the main frame only.
+ *
  * STATUS: untested. Written against the documented GTK 3 and WebKitGTK 4.x C APIs, but
  * never compiled — this project is developed on Windows. If it builds and runs, move
  * linux to "ready" in __ctrl__/platforms.json.
@@ -15,7 +22,9 @@
 #include <gtk/gtk.h>
 #include <webkit2/webkit2.h>
 
+#include <math.h>
 #include <string.h>
+#include <sys/utsname.h>
 
 #include "mirror_config.h"
 
@@ -50,7 +59,8 @@ static gboolean is_internal(const char *uri) {
     if (uri == NULL) {
         return FALSE;
     }
-    if (!g_str_has_prefix(uri, "http://") && !g_str_has_prefix(uri, "https://")) {
+    /* A release refuses cleartext: an http link, even to the site itself, goes to the browser. */
+    if (!g_str_has_prefix(uri, "https://") && !(MIRROR_DEV_BUILD && g_str_has_prefix(uri, "http://"))) {
         return FALSE;
     }
     char *host = NULL;
@@ -170,12 +180,233 @@ static void on_script_message(WebKitUserContentManager *manager,
     (void) manager;
     (void) user_data;
 
+    if (!g_showing_offline) {
+        return;
+    }
     JSCValue *value = webkit_javascript_result_get_js_value(result);
     char *message = jsc_value_to_string(value);
     if (message != NULL && strcmp(message, "retry") == 0) {
         navigate(MIRROR_URL);
     }
     g_free(message);
+}
+
+/* ---------------------------------------------------------------------------------------
+ * The channel
+ * ------------------------------------------------------------------------------------ */
+
+#define CHANNEL_PROTOCOL 1
+#define CHANNEL_MAX_BYTES (64 * 1024)
+#define CHANNEL_MAX_PER_SECOND 30
+
+static JSCContext *g_json = NULL;
+static gint64 g_served[CHANNEL_MAX_PER_SECOND];
+static int g_next_served = 0;
+
+/* scheme://host[:port], lowercased, the default port left out. NULL when the URI has no host. */
+static char *origin_of(const char *uri) {
+    GUri *parsed = uri != NULL ? g_uri_parse(uri, G_URI_FLAGS_NONE, NULL) : NULL;
+    if (parsed == NULL) {
+        return NULL;
+    }
+    const char *host = g_uri_get_host(parsed);
+    char *out = NULL;
+    if (host != NULL && *host != '\0') {
+        char *scheme = g_ascii_strdown(g_uri_get_scheme(parsed), -1);
+        char *lower = g_ascii_strdown(host, -1);
+        const int port = g_uri_get_port(parsed);
+        const gboolean is_default = port == -1
+                                    || (strcmp(scheme, "https") == 0 && port == 443)
+                                    || (strcmp(scheme, "http") == 0 && port == 80);
+        out = is_default ? g_strdup_printf("%s://%s", scheme, lower)
+                         : g_strdup_printf("%s://%s:%d", scheme, lower, port);
+        g_free(lower);
+        g_free(scheme);
+    }
+    g_uri_unref(parsed);
+    return out;
+}
+
+static gboolean shows_build_origin(void) {
+    char *origin = origin_of(webkit_web_view_get_uri(g_web));
+    const gboolean ours = origin != NULL && !g_showing_offline && strcmp(origin, MIRROR_ORIGIN) == 0;
+    g_free(origin);
+    return ours;
+}
+
+/* At most CHANNEL_MAX_PER_SECOND requests in any second. */
+static gboolean admit(void) {
+    const gint64 now = g_get_monotonic_time();
+    gint64 *oldest = &g_served[g_next_served];
+    if (*oldest != 0 && now - *oldest < G_USEC_PER_SEC) {
+        return FALSE;
+    }
+    *oldest = now;
+    g_next_served = (g_next_served + 1) % CHANNEL_MAX_PER_SECOND;
+    return TRUE;
+}
+
+/* Hands one JSON text to the main frame's window.__nativeMirror.receive, if it still shows our origin. */
+static void send_to_page(JSCValue *envelope) {
+    if (!shows_build_origin()) {
+        return;
+    }
+    char *text = jsc_value_to_json(envelope, 0);
+    JSCValue *as_string = jsc_value_new_string(g_json, text);
+    char *literal = jsc_value_to_json(as_string, 0);
+    char *script = g_strdup_printf(
+        "window.__nativeMirror && window.__nativeMirror.receive(%s)", literal);
+#if WEBKIT_CHECK_VERSION(2, 40, 0)
+    webkit_web_view_evaluate_javascript(g_web, script, -1, NULL, NULL, NULL, NULL, NULL);
+#else
+    webkit_web_view_run_javascript(g_web, script, NULL, NULL, NULL);
+#endif
+    g_free(script);
+    g_free(literal);
+    g_object_unref(as_string);
+    g_free(text);
+}
+
+static void reply_ok(double id, JSCValue *data) {
+    JSCValue *envelope = jsc_value_new_object(g_json, NULL, NULL);
+    JSCValue *id_value = jsc_value_new_number(g_json, id);
+    JSCValue *ok = jsc_value_new_boolean(g_json, TRUE);
+    jsc_value_object_set_property(envelope, "id", id_value);
+    jsc_value_object_set_property(envelope, "ok", ok);
+    jsc_value_object_set_property(envelope, "data", data);
+    send_to_page(envelope);
+    g_object_unref(ok);
+    g_object_unref(id_value);
+    g_object_unref(envelope);
+}
+
+static void reply_fail(double id, const char *code, const char *message) {
+    JSCValue *envelope = jsc_value_new_object(g_json, NULL, NULL);
+    JSCValue *error = jsc_value_new_object(g_json, NULL, NULL);
+    JSCValue *id_value = jsc_value_new_number(g_json, id);
+    JSCValue *ok = jsc_value_new_boolean(g_json, FALSE);
+    JSCValue *code_value = jsc_value_new_string(g_json, code);
+    JSCValue *message_value = jsc_value_new_string(g_json, message);
+    jsc_value_object_set_property(error, "code", code_value);
+    jsc_value_object_set_property(error, "message", message_value);
+    jsc_value_object_set_property(envelope, "id", id_value);
+    jsc_value_object_set_property(envelope, "ok", ok);
+    jsc_value_object_set_property(envelope, "error", error);
+    send_to_page(envelope);
+    g_object_unref(message_value);
+    g_object_unref(code_value);
+    g_object_unref(ok);
+    g_object_unref(id_value);
+    g_object_unref(error);
+    g_object_unref(envelope);
+}
+
+static JSCValue *hello(void) {
+    struct utsname machine;
+    const char *abi = NULL;
+    if (uname(&machine) == 0) {
+        abi = strcmp(machine.machine, "aarch64") == 0 ? "arm64" : machine.machine;
+    }
+    char *json = g_strdup_printf(
+        "{\"kit\":\"%s\",\"protocol\":%d,\"app\":\"%s\",\"build\":%d,\"store\":\"%s\","
+        "\"platform\":\"linux\",\"abilities\":[],\"abis\":[%s%s%s]}",
+        MIRROR_KIT_VERSION, CHANNEL_PROTOCOL, MIRROR_VERSION, MIRROR_VERSION_CODE, MIRROR_STORE,
+        abi ? "\"" : "", abi ? abi : "", abi ? "\"" : "");
+    JSCValue *data = jsc_value_new_from_json(g_json, json);
+    g_free(json);
+    return data;
+}
+
+static gboolean valid_op(const char *op) {
+    const size_t length = strlen(op);
+    if (length == 0 || length > 48) {
+        return FALSE;
+    }
+    for (size_t i = 0; i < length; i++) {
+        if (!((op[i] >= 'a' && op[i] <= 'z') || op[i] == '_' || op[i] == '.')) {
+            return FALSE;
+        }
+    }
+    return TRUE;
+}
+
+static void on_channel_message(WebKitUserContentManager *manager,
+                               WebKitJavascriptResult *result,
+                               gpointer user_data) {
+    (void) manager;
+    (void) user_data;
+
+    if (!shows_build_origin()) {
+        return;
+    }
+    JSCValue *value = webkit_javascript_result_get_js_value(result);
+    if (!jsc_value_is_string(value)) {
+        return;
+    }
+    char *text = jsc_value_to_string(value);
+    if (text == NULL || strlen(text) > CHANNEL_MAX_BYTES) {
+        g_free(text);
+        return;
+    }
+    JSCValue *message = jsc_value_new_from_json(g_json, text);
+    g_free(text);
+    jsc_context_clear_exception(g_json);
+    if (message == NULL || !jsc_value_is_object(message) || jsc_value_is_array(message)
+        || jsc_value_is_null(message)) {
+        g_clear_object(&message);
+        return;
+    }
+
+    /* Without a usable id there is nothing to answer to. */
+    JSCValue *id_value = jsc_value_object_get_property(message, "id");
+    const double id = jsc_value_is_number(id_value) ? jsc_value_to_double(id_value) : 0;
+    g_object_unref(id_value);
+    if (id < 1 || id > 2147483648.0 || floor(id) != id) {
+        g_object_unref(message);
+        return;
+    }
+    if (!admit()) {
+        reply_fail(id, "busy", "too many requests");
+        g_object_unref(message);
+        return;
+    }
+
+    char **keys = jsc_value_object_enumerate_properties(message);
+    for (char **key = keys; key != NULL && *key != NULL; key++) {
+        if (strcmp(*key, "id") != 0 && strcmp(*key, "op") != 0 && strcmp(*key, "args") != 0) {
+            char *why = g_strdup_printf("unknown field %s", *key);
+            reply_fail(id, "bad_request", why);
+            g_free(why);
+            g_strfreev(keys);
+            g_object_unref(message);
+            return;
+        }
+    }
+    g_strfreev(keys);
+
+    JSCValue *op_value = jsc_value_object_get_property(message, "op");
+    JSCValue *args = jsc_value_object_get_property(message, "args");
+    char *op = jsc_value_is_string(op_value) ? jsc_value_to_string(op_value) : NULL;
+    const gboolean args_ok = jsc_value_is_undefined(args)
+                             || (jsc_value_is_object(args) && !jsc_value_is_array(args)
+                                 && !jsc_value_is_null(args));
+    if (op == NULL || !valid_op(op)) {
+        reply_fail(id, "bad_request", "op is [a-z_.]{1,48}");
+    } else if (!args_ok) {
+        reply_fail(id, "bad_request", "args is an object");
+    } else if (strcmp(op, "hello") == 0) {
+        JSCValue *data = hello();
+        reply_ok(id, data);
+        g_object_unref(data);
+    } else {
+        char *why = g_strdup_printf("no op %s", op);
+        reply_fail(id, "unknown_op", why);
+        g_free(why);
+    }
+    g_free(op);
+    g_object_unref(args);
+    g_object_unref(op_value);
+    g_object_unref(message);
 }
 
 /* ---------------------------------------------------------------------------------------
@@ -216,6 +447,13 @@ static gboolean on_permission_request(WebKitWebView *view,
                                       gpointer user_data) {
     (void) view;
     (void) user_data;
+
+    /* Only the build's own origin may ask; WebKitGTK does not say which frame did, so a page
+       elsewhere is refused outright and the user is asked only about our own. */
+    if (!shows_build_origin()) {
+        webkit_permission_request_deny(request);
+        return TRUE;
+    }
 
     const char *what = NULL;
     if (WEBKIT_IS_GEOLOCATION_PERMISSION_REQUEST(request)) {
@@ -274,7 +512,8 @@ static WebKitWebContext *make_context(void) {
     char *jar = g_build_filename(g_get_user_data_dir(), MIRROR_APP_ID, "cookies.sqlite", NULL);
     webkit_cookie_manager_set_persistent_storage(cookies, jar,
                                                  WEBKIT_COOKIE_PERSISTENT_STORAGE_SQLITE);
-    webkit_cookie_manager_set_accept_policy(cookies, WEBKIT_COOKIE_POLICY_ACCEPT_ALWAYS);
+    /* The site's own cookies only: an embedded frame from elsewhere gets none. */
+    webkit_cookie_manager_set_accept_policy(cookies, WEBKIT_COOKIE_POLICY_ACCEPT_NO_THIRD_PARTY);
     g_free(jar);
 
     return context;
@@ -424,6 +663,10 @@ static void on_activate(GtkApplication *app, gpointer user_data) {
     webkit_user_content_manager_register_script_message_handler(content, "mirror");
     g_signal_connect(content, "script-message-received::mirror",
                      G_CALLBACK(on_script_message), NULL);
+    g_json = jsc_context_new();
+    webkit_user_content_manager_register_script_message_handler(content, "nativeMirror");
+    g_signal_connect(content, "script-message-received::nativeMirror",
+                     G_CALLBACK(on_channel_message), NULL);
 
     WebKitWebContext *context = make_context();
     g_web = WEBKIT_WEB_VIEW(g_object_new(WEBKIT_TYPE_WEB_VIEW,

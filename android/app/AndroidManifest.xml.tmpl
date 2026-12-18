@@ -18,6 +18,8 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Android 13+: the user must allow notifications before any can be posted. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+{{extension_permissions}}
+{{extension_manifest}}
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
@@ -45,10 +47,14 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/MirrorTheme"
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/mirror_data_extraction_rules"
         android:supportsRtl="true"
         android:hardwareAccelerated="true"
         android:usesCleartextTraffic="{{cleartext}}">
+        <!-- No backup of any kind: the webview's data is the user's session. Cleartext is for dev builds only;
+             a release refuses it. -->
 
         <activity
             android:name="app.nativemirror.shell.MirrorActivity"
@@ -81,5 +87,6 @@
 {{deep_link_filters}}
         </activity>
 {{push_manifest}}
+{{extension_application}}
     </application>
 </manifest>

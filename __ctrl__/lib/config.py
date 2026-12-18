@@ -14,6 +14,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from lib.env import env_value, product_value
+from lib.extensions import config_fields
 from lib.paths import APP_FILE, ICON_FILE, PLATFORMS_FILE
 from lib.shell import CTRL_NAME, die, host_os
 
@@ -201,6 +202,9 @@ class App:
     context_menu: bool
     devtools: bool
     window: dict
+    # The app.json blocks this copy's extensions read (`installer`, ...), by field name. Only fields an extension in
+    # extensions/ claims are allowed; the kit itself never looks inside them.
+    extension_config: dict[str, dict]
 
     @property
     def icon(self) -> Path:
@@ -213,8 +217,13 @@ class App:
 
     @property
     def origin(self) -> str:
+        """scheme://host[:port], lowercased, the default port left out: the one origin the channel answers."""
         parsed = urlparse(self.url)
-        return f"{parsed.scheme}://{parsed.netloc}"
+        scheme = parsed.scheme.lower()
+        port = parsed.port
+        default = {"http": 80, "https": 443}.get(scheme)
+        suffix = f":{port}" if port is not None and port != default else ""
+        return f"{scheme}://{self.host}{suffix}"
 
     @property
     def internal_hosts(self) -> list[str]:
@@ -355,12 +364,17 @@ def coerce(key: str, value: object) -> object:
 
 
 def build_app(raw: dict) -> App:
-    unknown = set(raw) - KNOWN_FIELDS - {"_comment"}
+    claimed = config_fields()
+    unknown = set(raw) - KNOWN_FIELDS - claimed - {"_comment"}
     if unknown:
         raise die(
             f"app.json has unknown field(s): {', '.join(sorted(unknown))}.\n"
-            f"       See __docs__/app.md for every field."
+            f"       See __docs__/app.md for every field; a field an extension reads needs that\n"
+            f"       extension in extensions/."
         )
+    for key in claimed & set(raw):
+        if not isinstance(raw[key], dict):
+            raise die(f"app.json `{key}` is read by an extension and should be an object")
     if not raw.get("url"):
         raise die(f"app.json has no url.\n       Run:  {CTRL_NAME} app set url=https://example.com")
 
@@ -400,12 +414,18 @@ def build_app(raw: dict) -> App:
         context_menu=bool(raw.get("context_menu", False)),
         devtools=bool(raw.get("devtools", False)),
         window=window,
+        extension_config={key: raw[key] for key in sorted(claimed & set(raw))},
     )
 
 
-def resolve_app(url_override: str | None = None, overrides: dict | None = None) -> App:
-    """The configured app, with any one-off command-line overrides applied on top."""
+def resolve_app(
+    url_override: str | None = None, overrides: dict | None = None, store_app: dict | None = None
+) -> App:
+    """The configured app: app.json, then a store entry's `app` fields (shallow, one field replaces the whole
+    field), then any one-off command-line overrides."""
     raw = load_app_file()
+    if store_app:
+        raw = {**raw, **store_app}
     if url_override:
         raw = {**raw, "url": normalise_url(url_override)}
     for key, value in (overrides or {}).items():

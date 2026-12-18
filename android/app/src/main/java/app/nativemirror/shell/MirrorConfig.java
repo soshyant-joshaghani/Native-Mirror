@@ -60,6 +60,60 @@ final class MirrorConfig {
         return context.getColor(R.color.mirror_primary);
     }
 
+    static String kitVersion(Context context) {
+        return context.getString(R.string.mirror_kit_version);
+    }
+
+    /** The stores.json id this build was made for, or {@code direct}. */
+    static String store(Context context) {
+        return context.getString(R.string.mirror_store);
+    }
+
+    /** A {@code dev} build; every release says false. */
+    static boolean devBuild(Context context) {
+        return context.getResources().getBoolean(R.bool.mirror_dev);
+    }
+
+    /**
+     * True when {@code uri} is on the exact origin this build was made for: the same scheme, host and port.
+     * The channel, the camera, the microphone and the location are for that origin only.
+     */
+    static boolean isBuildOrigin(Context context, Uri uri) {
+        if (uri == null) {
+            return false;
+        }
+        final Uri own = Uri.parse(origin(context));
+        return own.getScheme() != null && own.getScheme().equalsIgnoreCase(uri.getScheme())
+                && own.getHost() != null && own.getHost().equalsIgnoreCase(uri.getHost())
+                && port(own) == port(uri);
+    }
+
+    private static int port(Uri uri) {
+        if (uri.getPort() != -1) {
+            return uri.getPort();
+        }
+        return "http".equalsIgnoreCase(uri.getScheme()) ? 80 : 443;
+    }
+
+    /** The app.json blocks the compiled-in extensions read, from the generated extensions.json asset. */
+    static org.json.JSONObject extensionConfig(Context context) {
+        try (java.io.InputStream stream = context.getAssets().open("extensions.json")) {
+            return new org.json.JSONObject(new String(readAll(stream), java.nio.charset.StandardCharsets.UTF_8));
+        } catch (java.io.IOException | org.json.JSONException exception) {
+            throw new IllegalStateException("extensions.json is missing or broken", exception);
+        }
+    }
+
+    private static byte[] readAll(java.io.InputStream stream) throws java.io.IOException {
+        final java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+        final byte[] chunk = new byte[8192];
+        int read;
+        while ((read = stream.read(chunk)) != -1) {
+            buffer.write(chunk, 0, read);
+        }
+        return buffer.toByteArray();
+    }
+
     /**
      * Whether a URL should open inside the app.
      *
@@ -127,13 +181,7 @@ final class MirrorConfig {
     /** Reads the generated offline page out of the assets. */
     static String offlineHtml(Context context) {
         try (java.io.InputStream stream = context.getAssets().open("offline.html")) {
-            final java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
-            final byte[] chunk = new byte[8192];
-            int read;
-            while ((read = stream.read(chunk)) != -1) {
-                buffer.write(chunk, 0, read);
-            }
-            return buffer.toString("UTF-8");
+            return new String(readAll(stream), java.nio.charset.StandardCharsets.UTF_8);
         } catch (java.io.IOException | Resources.NotFoundException exception) {
             // Never leave the user looking at a blank window, even if the asset is gone.
             return "<!doctype html><meta charset=utf-8><body style=\"background:#101014\">";

@@ -1,8 +1,8 @@
-// The Android client: one Activity, one WebView, four Java files.
+// The Android client: one Activity, one WebView, and the secure channel to the page.
 //
 // Everything app-specific is read from .generated/mirror.properties, which ctrl renders
 // before calling Gradle. The Java package never changes — only applicationId does — so
-// no sources are generated, only resources and the manifest.
+// the one generated source is MirrorExtensions, the list of the extensions a build carries.
 //
 // Dependencies: none. Not AndroidX, not Kotlin, not Compose. The `push` switch in
 // apps.json is the one thing that adds any, and it adds exactly firebase-messaging.
@@ -58,7 +58,13 @@ android {
     sourceSets.getByName("main") {
         manifest.srcFile(".generated/AndroidManifest.xml")
         java.directories.clear()
-        java.directories += if (pushEnabled) listOf("src/main/java", "src/push/java") else listOf("src/main/java")
+        // .generated/java holds MirrorExtensions, the list of the extensions this build carries; their sources
+        // come from the copy's extensions/android/, only for a store whose entry says "extensions": true.
+        java.directories += listOf("src/main/java", ".generated/java")
+        if (pushEnabled) java.directories += "src/push/java"
+        for (folder in setting("extensionSources", "").split(";")) {
+            if (folder.isNotBlank()) java.directories += folder
+        }
         res.directories.clear()
         res.directories += listOf("src/main/res", ".generated/res")
         assets.directories.clear()

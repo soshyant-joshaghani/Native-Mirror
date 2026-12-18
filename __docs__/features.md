@@ -26,8 +26,22 @@ Most of this is switchable in [`static/app.json`](./app.md).
 | Page `Notification` → OS notification | yes | **no** | yes | **no** | **no** |
 | Deep links into the app | custom scheme | App Links | no | Universal Links | Universal Links |
 | Server push | web push | FCM, opt-in | no | APNs, opt-in | APNs, opt-in |
+| Third-party cookies refused | known trackers only | yes | yes | yes (WebKit's own) | yes (WebKit's own) |
+| Camera, mic, location only for the build's own origin | yes | yes | yes | yes | yes |
+| Release refuses the inspector and `http://` | yes | yes | yes | yes | yes |
+| App data kept out of backups | n/a | yes | n/a | n/a | n/a |
+| [Channel](./design.md#the-channel) to the page | yes | yes | `hello` only | written, not compiled | written, not compiled |
+| [Extensions](./design.md#extensions) (a copy's own native code) | yes | yes | **no** | written, not compiled | written, not compiled |
 
 ## The parts with real caveats
+
+### Native abilities: the channel
+
+The shell does nothing on the page's say-so by default. When a site needs something native (installing its own
+apps, say, through the installer kit), a copy adds an [extension](./design.md#extensions) and builds it for one
+store with `"extensions": true`. The page then talks to it over the [channel](./design.md#the-channel), which only
+the main frame at the build's own origin can use, and sees in `hello`'s `abilities` what this build can do. Every
+store build without that flag carries no extension, and its `abilities` is empty.
 
 ### Offline caching
 

@@ -24,6 +24,9 @@ from pathlib import Path
 from lib.paths import ROOT
 from lib.shell import die, echo
 
+# This kit's version: a copy reports it in the channel's `hello`, and kit.lock.json records the commit beside it.
+KIT_VERSION = "1.4.0"
+
 REPO = "soshyant-joshaghani/Native-Mirror"
 DEFAULT_REF = "master"
 LOCK_FILE = ROOT / "kit.lock.json"
@@ -40,6 +43,11 @@ KEEP_PATHS = (
     # The fingerprints of this mirror's own signing keys, and the passwords that open
     # them: per copy, and one of the two is a secret.
     "__ctrl__/static/signers.json",
+    # Which stores this copy builds for, and how each store's build differs (its own `app` fields, extensions).
+    # The kit's file is the starting point; from there it is the copy's.
+    "__ctrl__/static/stores.json",
+    # The copy's own native code (the installer kit, say). Never read, written or deleted by an update.
+    "extensions",
     "__ctrl__/.env",
     "__ctrl__/.venv",
     "__ctrl__/.cache",

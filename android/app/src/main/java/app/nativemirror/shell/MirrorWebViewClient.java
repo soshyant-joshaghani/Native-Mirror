@@ -34,6 +34,11 @@ final class MirrorWebViewClient extends WebViewClient {
     }
 
     @Override
+    public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+        activity.pageStarted();
+    }
+
+    @Override
     public void onPageFinished(WebView view, String url) {
         activity.setLoadProgress(100);
     }
