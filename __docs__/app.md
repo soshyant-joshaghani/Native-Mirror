@@ -81,6 +81,10 @@ Only `url` is truly required; everything else has a default, and `setup` fills t
 }
 ```
 
+## Telling the builds apart
+
+`MirrorStore` is what a site should branch on. A store (`myket`, `caffebazaar`, `google-play`, `steam`, ...) does not let the app hand out downloads or links to other stores, so a site seeing a store id should show no download page, or at most a link to that store's own listing. `direct` means the build did not come from a store: it is the light version for phones the site's full app cannot run on, and a site may offer its downloads there (opened on `MirrorPlatform`, with a note that this is the light version). A build made before this existed carries neither product; read that as `direct` with an unknown platform. Herogram and Mazyar-Shop do exactly this (`config/mirror.rs`: `current_mirror()`, `in_store_mirror()`).
+
 ## Colours
 
 Six colours: three for a device in light mode and three for dark mode. Every client follows the device
