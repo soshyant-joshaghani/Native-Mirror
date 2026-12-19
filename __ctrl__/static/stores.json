@@ -1,6 +1,7 @@
 {
   "_comment": "What each store takes from a mirror, per platform: `publish <store>` builds exactly this. `format` is one of platforms.json's; `key` is the Android signing key (`keys init --family <key>`). A mirror shows the website and installs nothing, so every store can list it. Stores that want a package of their own that the kit cannot make yet (winget, Chocolatey, Flathub, Snap, Homebrew) are not listed.",
   "stores": {
+    "herogram": { "label": "Herogram", "platforms": { "android": { "format": "apk", "key": "sideload" }, "windows": { "format": "exe" } } },
     "myket": { "label": "Myket", "platforms": { "android": { "format": "apk", "key": "sideload" } } },
     "caffebazaar": { "label": "Cafe Bazaar", "platforms": { "android": { "format": "apk", "key": "sideload" } } },
     "google-play": { "label": "Google Play", "platforms": { "android": { "format": "aab", "key": "play" } } },
